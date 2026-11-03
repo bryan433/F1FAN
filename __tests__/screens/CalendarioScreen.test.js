@@ -2,12 +2,12 @@ import React from 'react';
 import { Animated, ScrollView } from 'react-native';
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import CalendarioScreen from '../../src/screens/CalendarioScreen';
-import DetalleGPScreen from '../../src/screens/DetalleGPScreen';
-import HomeScreen from '../../src/screens/HomeScreen';
-import F1DataService from '../../src/services/F1DataService';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
-import { GranPremio } from '../../src/models/GranPremio';
+import CalendarioScreen from '../../src/features/races/screens/CalendarioScreen';
+import DetalleGPScreen from '../../src/features/races/screens/DetalleGPScreen';
+import HomeScreen from '../../src/features/home/screens/HomeScreen';
+import F1DataService from '../../src/core/services/F1DataService';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
+import { GranPremio } from '../../src/core/models/GranPremio';
 import { calendarRace } from '../fixtures/calendar';
 import { raceResponse, okResponse } from '../fixtures/jolpica';
 

@@ -3,19 +3,19 @@ import { Alert, Animated, View } from 'react-native';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import App from '../../App';
-import MasScreen from '../../src/screens/MasScreen';
-import HomeScreen from '../../src/screens/HomeScreen';
-import CalendarioScreen from '../../src/screens/CalendarioScreen';
-import ClasificacionScreen from '../../src/screens/ClasificacionScreen';
-import ComparadorScreen from '../../src/screens/ComparadorScreen';
-import DetalleGPScreen from '../../src/screens/DetalleGPScreen';
-import HistorialWebScreen from '../../src/screens/HistorialWebScreen';
-import FavoritosScreen from '../../src/screens/FavoritosScreen';
-import LiveScreen from '../../src/screens/LiveScreen';
-import PerfilScreen from '../../src/screens/PerfilScreen';
-import F1DataService from '../../src/services/F1DataService';
-import OpenF1Client from '../../src/services/OpenF1Client';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import MasScreen from '../../src/features/home/screens/MasScreen';
+import HomeScreen from '../../src/features/home/screens/HomeScreen';
+import CalendarioScreen from '../../src/features/races/screens/CalendarioScreen';
+import ClasificacionScreen from '../../src/features/standings/screens/ClasificacionScreen';
+import ComparadorScreen from '../../src/features/standings/screens/ComparadorScreen';
+import DetalleGPScreen from '../../src/features/races/screens/DetalleGPScreen';
+import HistorialWebScreen from '../../src/features/home/screens/HistorialWebScreen';
+import FavoritosScreen from '../../src/features/user/screens/FavoritosScreen';
+import LiveScreen from '../../src/features/telemetry/screens/LiveScreen';
+import PerfilScreen from '../../src/features/user/screens/PerfilScreen';
+import F1DataService from '../../src/core/services/F1DataService';
+import OpenF1Client from '../../src/core/services/OpenF1Client';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 import { calendarRace } from '../fixtures/calendar';
 import {
   AHORA, CLAVES, MODOS_FALLO, crearServidor, servidorConFallo, navegacionFalsa, reiniciarServicios,
@@ -31,7 +31,7 @@ jest.mock('@expo/vector-icons', () => {
   return { Ionicons: ({ name }) => <Text testID={`icon-${name}`}>{name}</Text> };
 });
 // Más se sustituye por un componente controlable para provocar un fallo de render dentro de App.
-jest.mock('../../src/screens/MasScreen', () => ({ __esModule: true, default: jest.fn(() => null) }));
+jest.mock('../../src/features/home/screens/MasScreen', () => ({ __esModule: true, default: jest.fn(() => null) }));
 
 const DATOS_FICTICIOS = /Russell|RUSSELL|Verstappen|VERSTAPPEN|Norris|NORRIS|Leclerc|Piastri|Singapur|Marina Bay/;
 const AVISO_CONEXION_O_CACHE = /sin conexión|verificar la conexión|última copia guardada|datos guardados en caché|caché local/i;

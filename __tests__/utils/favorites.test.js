@@ -1,4 +1,4 @@
-import { resolveDriverFavorites, resolveTeamFavorites } from '../../src/utils/favorites';
+import { resolveDriverFavorites, resolveTeamFavorites } from '../../src/core/utils/favorites';
 
 const ana = { idPiloto: 81, numero: 81, driverId: 'piloto_prueba', codigo: 'ANA', nombre: 'Ana', apellido: 'Prueba', nombreEscuderia: 'Equipo actual' };
 

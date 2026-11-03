@@ -1,13 +1,13 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
-import StandingsTable from '../../src/components/StandingsTable';
-import TrackMap from '../../src/components/TrackMap';
-import CountdownTimer from '../../src/components/CountdownTimer';
-import TelemetryWidget from '../../src/components/TelemetryWidget';
-import RaceCard from '../../src/components/RaceCard';
-import SessionCard from '../../src/components/SessionCard';
-import { Colors } from '../../src/theme/colors';
+import StandingsTable from '../../src/features/standings/components/StandingsTable';
+import TrackMap from '../../src/features/telemetry/components/TrackMap';
+import CountdownTimer from '../../src/features/races/components/CountdownTimer';
+import TelemetryWidget from '../../src/features/telemetry/components/TelemetryWidget';
+import RaceCard from '../../src/features/races/components/RaceCard';
+import SessionCard from '../../src/features/races/components/SessionCard';
+import { Colors } from '../../src/core/theme/colors';
 
 describe('Pruebas Avanzadas de Componentes Complejos (Bryan - QA Lead)', () => {
   describe('StandingsTable - Casos complejos de comparación y constructores', () => {

@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { render, screen, act } from '@testing-library/react-native';
-import TrackMap from '../../src/components/TrackMap';
+import TrackMap from '../../src/features/telemetry/components/TrackMap';
 
 // No se simula useState ni el mapa: se observa la posición de sus marcadores renderizados.
 function markerPosition(number) {

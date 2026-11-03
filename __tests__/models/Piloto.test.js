@@ -1,4 +1,4 @@
-import { Piloto } from '../../src/models/Piloto';
+import { Piloto } from '../../src/core/models/Piloto';
 
 test.each([
   [{ nombre: 'Ana', apellido: '' }, 'Ana'],

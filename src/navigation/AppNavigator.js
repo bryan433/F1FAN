@@ -3,13 +3,13 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import BottomTabNavigator from './BottomTabNavigator';
-import DetalleGPScreen from '../screens/DetalleGPScreen';
-import PerfilPilotoScreen from '../screens/PerfilPilotoScreen';
-import ComparadorScreen from '../screens/ComparadorScreen';
-import ARScreen from '../screens/ARScreen';
-import FavoritosScreen from '../screens/FavoritosScreen';
-import PerfilScreen from '../screens/PerfilScreen';
-import HistorialWebScreen from '../screens/HistorialWebScreen';
+import DetalleGPScreen from '../features/races/screens/DetalleGPScreen';
+import PerfilPilotoScreen from '../features/standings/screens/PerfilPilotoScreen';
+import ComparadorScreen from '../features/standings/screens/ComparadorScreen';
+import ARScreen from '../features/telemetry/screens/ARScreen';
+import FavoritosScreen from '../features/user/screens/FavoritosScreen';
+import PerfilScreen from '../features/user/screens/PerfilScreen';
+import HistorialWebScreen from '../features/home/screens/HistorialWebScreen';
 
 const Stack = createNativeStackNavigator();
 

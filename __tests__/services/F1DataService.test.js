@@ -1,10 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
-import F1DataService from '../../src/services/F1DataService';
-import OpenF1Client from '../../src/services/OpenF1Client';
-import { GranPremio } from '../../src/models/GranPremio';
-import { Piloto } from '../../src/models/Piloto';
-import { Escuderia } from '../../src/models/Escuderia';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
+import F1DataService from '../../src/core/services/F1DataService';
+import OpenF1Client from '../../src/core/services/OpenF1Client';
+import { GranPremio } from '../../src/core/models/GranPremio';
+import { Piloto } from '../../src/core/models/Piloto';
+import { Escuderia } from '../../src/core/models/Escuderia';
 import { DRIVERS, TEAMS } from '../../src/data/teamsAndDrivers';
 import { LIVE_TIMING_DATA } from '../../src/data/mockData';
 import { calendarRace } from '../fixtures/calendar';

@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react-native';
-import Header from '../../src/components/Header';
+import Header from '../../src/core/components/Header';
 
 describe('Header component', () => {
   test('renderiza el título predeterminado F1FAN cuando no se proporciona título', () => {

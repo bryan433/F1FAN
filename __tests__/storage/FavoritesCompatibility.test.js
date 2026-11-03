@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 const key = '@f1fan_favorite_driver';

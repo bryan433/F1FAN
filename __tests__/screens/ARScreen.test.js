@@ -1,7 +1,7 @@
 import React from 'react';
 import { Alert } from 'react-native';
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
-import ARScreen from '../../src/screens/ARScreen';
+import ARScreen from '../../src/features/telemetry/screens/ARScreen';
 
 jest.mock('@expo/vector-icons', () => {
   const React = require('react');

@@ -5,13 +5,13 @@ import { Alert, Animated } from 'react-native';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import AppNavigator from '../../src/navigation/AppNavigator';
-import DetalleGPScreen from '../../src/screens/DetalleGPScreen';
-import ComparadorScreen from '../../src/screens/ComparadorScreen';
-import ClasificacionScreen from '../../src/screens/ClasificacionScreen';
-import PerfilPilotoScreen from '../../src/screens/PerfilPilotoScreen';
-import F1DataService from '../../src/services/F1DataService';
-import OpenF1Client from '../../src/services/OpenF1Client';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import DetalleGPScreen from '../../src/features/races/screens/DetalleGPScreen';
+import ComparadorScreen from '../../src/features/standings/screens/ComparadorScreen';
+import ClasificacionScreen from '../../src/features/standings/screens/ClasificacionScreen';
+import PerfilPilotoScreen from '../../src/features/standings/screens/PerfilPilotoScreen';
+import F1DataService from '../../src/core/services/F1DataService';
+import OpenF1Client from '../../src/core/services/OpenF1Client';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 import { AHORA, CLAVES, crearServidor, navegacionFalsa, reiniciarServicios, animacionInmediata } from './helpers/entorno';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -21,17 +21,17 @@ jest.mock('@expo/vector-icons', () => {
   return { Ionicons: ({ name }) => <Text testID={`icon-${name}`}>{name}</Text> };
 });
 // Envoltorios que solo registran los parámetros recibidos y delegan en la pantalla real.
-jest.mock('../../src/screens/DetalleGPScreen', () => {
+jest.mock('../../src/features/races/screens/DetalleGPScreen', () => {
   const React = require('react');
-  const Real = jest.requireActual('../../src/screens/DetalleGPScreen').default;
+  const Real = jest.requireActual('../../src/features/races/screens/DetalleGPScreen').default;
   const parametros = jest.fn();
   const Envoltorio = props => { parametros(props.route?.params); return React.createElement(Real, props); };
   Envoltorio.parametros = parametros;
   return { __esModule: true, default: Envoltorio };
 });
-jest.mock('../../src/screens/ComparadorScreen', () => {
+jest.mock('../../src/features/standings/screens/ComparadorScreen', () => {
   const React = require('react');
-  const Real = jest.requireActual('../../src/screens/ComparadorScreen').default;
+  const Real = jest.requireActual('../../src/features/standings/screens/ComparadorScreen').default;
   const parametros = jest.fn();
   const Envoltorio = props => { parametros(props.route?.params); return React.createElement(Real, props); };
   Envoltorio.parametros = parametros;

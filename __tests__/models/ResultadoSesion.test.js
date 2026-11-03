@@ -1,5 +1,5 @@
-import { ResultadoSesion, PosicionPiloto, PosicionEquipo } from '../../src/models/ResultadoSesion';
-import * as ModelsIndex from '../../src/models/index';
+import { ResultadoSesion, PosicionPiloto, PosicionEquipo } from '../../src/core/models/ResultadoSesion';
+import * as ModelsIndex from '../../src/core/models/index';
 
 describe('Modelo ResultadoSesion y Posiciones', () => {
   describe('ResultadoSesion', () => {

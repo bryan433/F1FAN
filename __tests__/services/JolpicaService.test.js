@@ -1,8 +1,8 @@
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
-import { getSeasons, getSeasonCalendar, getSeasonHistory, transformRaces, filterHistoricalRaces } from '../../src/services/JolpicaService';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
+import { getSeasons, getSeasonCalendar, getSeasonHistory, transformRaces, filterHistoricalRaces } from '../../src/core/services/JolpicaService';
 import { seasonsResponse, bahrain, monza, silverstone, bahrainSchedule, sprintSchedule, winners2024, qualifying2024, raceResponse, okResponse } from '../fixtures/jolpica';
 
-jest.mock('../../src/storage/LocalStorageManager', () => ({
+jest.mock('../../src/core/storage/LocalStorageManager', () => ({
   obtenerCache: jest.fn(),
   guardarCache: jest.fn(),
   obtenerUltimaCopiaCache: jest.fn(),

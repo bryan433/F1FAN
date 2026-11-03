@@ -1,8 +1,8 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { render, screen } from '@testing-library/react-native';
-import TelemetryWidget from '../../src/components/TelemetryWidget';
-import { Colors } from '../../src/theme/colors';
+import TelemetryWidget from '../../src/features/telemetry/components/TelemetryWidget';
+import { Colors } from '../../src/core/theme/colors';
 
 // Datos sintéticos: estas pruebas no acreditan telemetría ni sesiones reales.
 const telemetry = {

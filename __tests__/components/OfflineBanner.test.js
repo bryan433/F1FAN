@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react-native';
-import OfflineBanner from '../../src/components/OfflineBanner';
+import OfflineBanner from '../../src/core/components/OfflineBanner';
 
 describe('OfflineBanner', () => {
   test('oculta, muestra y vuelve a ocultar la advertencia según visible', () => {

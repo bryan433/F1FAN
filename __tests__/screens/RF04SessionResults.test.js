@@ -1,9 +1,12 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native';
-import DetalleGPScreen from '../../src/screens/DetalleGPScreen';
-import OpenF1Client from '../../src/services/OpenF1Client';
+import DetalleGPScreen from '../../src/features/races/screens/DetalleGPScreen';
+import OpenF1Client from '../../src/core/services/OpenF1Client';
 
-jest.mock('../../src/services/OpenF1Client', () => ({
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock')
+);
+jest.mock('../../src/core/services/OpenF1Client', () => ({
   __esModule: true, default: { getSessionResults: jest.fn(), getDrivers: jest.fn() },
 }));
 jest.mock('@expo/vector-icons', () => {

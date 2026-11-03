@@ -4,9 +4,11 @@ import {
   screen,
   fireEvent,
 } from '@testing-library/react-native';
-import DetalleGPScreen from '../../src/screens/DetalleGPScreen';
-import { adaptSeasonCalendar } from '../../src/services/JolpicaCalendarAdapter';
+import DetalleGPScreen from '../../src/features/races/screens/DetalleGPScreen';
+import { adaptSeasonCalendar } from '../../src/core/services/JolpicaCalendarAdapter';
 import { calendarRace } from '../fixtures/calendar';
+
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 
 jest.mock('@expo/vector-icons', () => {
   const React = require('react');
@@ -19,7 +21,7 @@ jest.mock('@expo/vector-icons', () => {
   };
 });
 
-jest.mock('../../src/components/TrackMap', () => ({
+jest.mock('../../src/features/telemetry/components/TrackMap', () => ({
   __esModule: true,
   default: () => null,
 }));

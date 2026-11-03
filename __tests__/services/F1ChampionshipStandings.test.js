@@ -1,10 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import F1DataService from '../../src/services/F1DataService';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
-import OpenF1Client from '../../src/services/OpenF1Client';
-import { getSeasonDriverStandings, getSeasonConstructorStandings } from '../../src/services/JolpicaService';
-import { Piloto } from '../../src/models/Piloto';
-import { Escuderia } from '../../src/models/Escuderia';
+import F1DataService from '../../src/core/services/F1DataService';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
+import OpenF1Client from '../../src/core/services/OpenF1Client';
+import { getSeasonDriverStandings, getSeasonConstructorStandings } from '../../src/core/services/JolpicaService';
+import { Piloto } from '../../src/core/models/Piloto';
+import { Escuderia } from '../../src/core/models/Escuderia';
 import { driverStanding, secondDriverStanding, constructorStanding, standingsResponse, okStandings, mockStandingsFetch } from '../fixtures/jolpicaStandings';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
