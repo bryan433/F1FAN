@@ -6,21 +6,19 @@ import RaceCard from '../components/RaceCard';
 import OfflineBanner from '../components/OfflineBanner';
 import LoadingScreen from '../components/LoadingScreen';
 import SeasonSelector from '../components/SeasonSelector';
-import { getSeasons } from '../services/JolpicaService';
+import useSeasonSelection from '../hooks/useSeasonSelection';
 import F1DataService from '../services/F1DataService';
-import { getChileDateTimeParts, isValidCalendarDate } from '../utils/timezone';
+import { isValidCalendarDate } from '../utils/timezone';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function CalendarioScreen({ navigation }) {
   const [filterTab, setFilterTab] = useState('todo'); // 'todo' | 'proximas' | 'anteriores'
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedSeason, setSelectedSeason] = useState(() => getChileDateTimeParts(Date.now())?.fechaChile.slice(0, 4) ?? null);
-  const [seasons, setSeasons] = useState(null);
-  const [selectorVisible, setSelectorVisible] = useState(false);
-  const [loadingSeasons, setLoadingSeasons] = useState(false);
-  const [seasonsError, setSeasonsError] = useState(null);
-  const [seasonsWarning, setSeasonsWarning] = useState(null);
-  const seasonsInFlight = useRef(false);
+  const {
+    selectedSeason, ready, preferenceWarning, seasons, selectorVisible,
+    loadingSeasons, seasonsError, seasonsWarning, loadSeasons,
+    openSeasonSelector, closeSeasonSelector, chooseSeason,
+  } = useSeasonSelection('calendario');
   const [calendar, setCalendar] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -30,6 +28,7 @@ export default function CalendarioScreen({ navigation }) {
   const request = useRef(0);
 
   const loadCalendar = useCallback(async () => {
+    if (!ready) return;
     const currentRequest = ++request.current;
     setLoading(true);
     setError(null);
@@ -51,7 +50,7 @@ export default function CalendarioScreen({ navigation }) {
         setRefreshing(false);
       }
     }
-  }, [selectedSeason]);
+  }, [selectedSeason, ready]);
 
   useEffect(() => {
     mounted.current = true;
@@ -62,33 +61,8 @@ export default function CalendarioScreen({ navigation }) {
     };
   }, [loadCalendar]);
 
-  const loadSeasons = async () => {
-    if (seasonsInFlight.current) return;
-    seasonsInFlight.current = true;
-    setLoadingSeasons(true);
-    setSeasonsError(null);
-    setSeasonsWarning(null);
-    try {
-      const result = await getSeasons();
-      if (!mounted.current) return;
-      setSeasons(result.data);
-      setSeasonsWarning(result.warning);
-    } catch {
-      if (mounted.current) setSeasonsError('No se pudieron cargar las temporadas de Jolpica.');
-    } finally {
-      seasonsInFlight.current = false;
-      if (mounted.current) setLoadingSeasons(false);
-    }
-  };
-
-  const openSeasonSelector = () => {
-    setSelectorVisible(true);
-    // La lista se consulta al abrir, sin descargar calendarios de otros años.
-    if (seasons === null) loadSeasons();
-  };
-
   const selectSeason = year => {
-    setSelectorVisible(false);
+    chooseSeason(year);
     if (year === selectedSeason) return;
     // Invalida de inmediato la consulta anterior, incluso antes del próximo efecto.
     request.current += 1;
@@ -97,7 +71,6 @@ export default function CalendarioScreen({ navigation }) {
     setRefreshing(false);
     setError(null);
     setWarning(null);
-    setSelectedSeason(year);
   };
 
   const onRefresh = async () => {
@@ -154,8 +127,9 @@ export default function CalendarioScreen({ navigation }) {
       <OfflineBanner visible={Boolean(warning)} message={warning || ''} />
       <SeasonSelector selectedSeason={selectedSeason} seasons={seasons ?? []}
         visible={selectorVisible} loading={loadingSeasons} error={seasonsError} warning={seasonsWarning}
-        onOpen={openSeasonSelector} onClose={() => setSelectorVisible(false)}
+        onOpen={openSeasonSelector} onClose={closeSeasonSelector}
         onSelect={selectSeason} onRetry={loadSeasons} />
+      {preferenceWarning && <Text accessibilityRole="alert" style={styles.filterNotice}>{preferenceWarning}</Text>}
 
       {/* Barra de Búsqueda en Vivo */}
       <View style={styles.searchBarContainer}>

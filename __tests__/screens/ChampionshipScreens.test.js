@@ -62,7 +62,9 @@ test('el foco inicial simultáneo no duplica la carga y volver al foco reutiliza
   await act(async () => { await focus(); });
   expect(service).toHaveBeenCalledTimes(1);
   await screen.findByText('A. PRUEBA');
-  await act(async () => { await focus(); });
+  // Tras restaurar la preferencia, React Navigation conserva el listener vigente.
+  const currentFocus = nav.addListener.mock.calls.at(-1)[1];
+  await act(async () => { await currentFocus(); });
   expect(screen.getByText('Pilotos · Jolpica · caché local · ronda 20')).toBeTruthy();
   expect(global.fetch).toHaveBeenCalledTimes(2);
 });
