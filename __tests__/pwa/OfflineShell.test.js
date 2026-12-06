@@ -151,6 +151,71 @@ describe('Comportamiento del service worker real con red y CacheStorage simulado
     expect(worker.fetch).toHaveBeenCalledTimes(worker.result.inventory.resources.length);
   });
 
+  test('solicita omitir Vercel Toolbar solo para HTML y conserva las opciones de descarga', async () => {
+    const worker = workerHarness();
+    await worker.lifecycle('install');
+    const htmlCalls = worker.fetch.mock.calls.filter(([url]) => new URL(url).pathname.endsWith('.html'));
+    expect(htmlCalls).toHaveLength(1);
+    for (const [url, options] of worker.fetch.mock.calls) {
+      expect(options).toEqual(expect.objectContaining({
+        cache: 'no-store', credentials: 'omit', redirect: 'error',
+      }));
+      const header = new Headers(options.headers).get('x-vercel-skip-toolbar');
+      expect(header).toBe(new URL(url).pathname.endsWith('.html') ? '1' : null);
+    }
+  });
+
+  test('precachea y recupera el HTML original cuando el servidor respeta la cabecera de Toolbar', async () => {
+    const worker = workerHarness();
+    const network = worker.fetch.getMockImplementation();
+    worker.fetch.mockImplementation(async (url, options) => {
+      const response = await network(url, options);
+      if (!new URL(url).pathname.endsWith('.html')
+          || new Headers(options.headers).get('x-vercel-skip-toolbar') === '1') return response;
+      const injected = new Response((await response.text()) + '<!-- Toolbar simulada -->', {
+        headers: { 'content-type': 'text/html' },
+      });
+      Object.defineProperty(injected, 'url', { value: url });
+      return injected;
+    });
+
+    await worker.lifecycle('install');
+    const cached = worker.caches.stores.get(worker.result.inventory.cacheName);
+    const html = fs.readFileSync(path.join(directory, 'index.html'), 'utf8');
+    expect(await cached.get(origin + '/index.html').clone().text()).toBe(html);
+
+    // Cache eviction must use the same verified HTML download path.
+    cached.delete(origin + '/index.html');
+    const response = await worker.request('/', { mode: 'navigate' });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(html);
+    expect(worker.fetch).toHaveBeenLastCalledWith(origin + '/index.html', expect.objectContaining({
+      headers: { 'x-vercel-skip-toolbar': '1' },
+      cache: 'no-store', credentials: 'omit', redirect: 'error',
+    }));
+  });
+
+  test('rechaza HTML alterado del mismo tamaño aunque haya solicitado omitir la Toolbar', async () => {
+    const worker = workerHarness();
+    const network = worker.fetch.getMockImplementation();
+    const original = fs.readFileSync(path.join(directory, 'index.html'), 'utf8');
+    const altered = original.replace('F1Fan', 'F1FAn');
+    expect(Buffer.byteLength(altered)).toBe(Buffer.byteLength(original));
+    expect(altered).not.toBe(original);
+    worker.fetch.mockImplementation(async (url, options) => {
+      if (!url.endsWith('/index.html')) return network(url, options);
+      expect(new Headers(options.headers).get('x-vercel-skip-toolbar')).toBe('1');
+      const response = new Response(altered, { headers: { 'content-type': 'text/html' } });
+      Object.defineProperty(response, 'url', { value: url });
+      return response;
+    });
+    const previous = CACHE_PREFIX + 'previous';
+    worker.caches.stores.set(previous, new Map());
+    await expect(worker.lifecycle('install')).rejects.toThrow('no pertenece a esta compilación');
+    expect(worker.caches.stores.has(worker.result.inventory.cacheName)).toBe(false);
+    expect(worker.caches.stores.has(previous)).toBe(true);
+  });
+
   test.each([
     'https://api.jolpi.ca/ergast/f1/current.json',
     'https://api.openf1.org/v1/drivers',

@@ -114,9 +114,29 @@ Vercel debe ejecutar npm run build:web. Su salida sigue siendo dist. Así, la ge
 
 No se desactiva ni modifica Deployment Protection. Las descargas del precache omiten credenciales: un Preview protegido puede responder 401, redirigir o devolver una página de acceso. En ese caso el precache debe fallar, conservando el funcionamiento online habitual, y no se debe declarar lista la apertura offline. Usar un origen de pruebas autorizado que sirva los archivos públicos sin protección para esta validación.
 
-Si una barra de Preview o un intermediario modifica el HTML exportado, la comprobación de huella también puede rechazarlo. Distinguir este caso de un fallo de React o de la lógica de caché; no eliminar la verificación para aceptar una página distinta. No insertar tokens de bypass en las URL ni en el inventario.
+Al descargar recursos HTML del inventario, el worker envía x-vercel-skip-toolbar: 1 para solicitar a Vercel el archivo exportado sin inyección de Toolbar. La cabecera se limita al HTML y también se utiliza al recuperar una entrada HTML ausente de caché. No modifica los ajustes del despliegue ni desactiva Deployment Protection: se mantienen credentials omit, redirect error, comprobaciones de respuesta/MIME y SHA-256. Si el servidor devuelve una página de protección o sigue alterando los bytes, la instalación continúa fallando y se elimina solo la nueva caché parcial. No insertar tokens de bypass en las URL ni en el inventario.
 
 Cada origen tiene sus propios registros y almacenamiento. Probar dos compilaciones sobre el mismo origen estable para verificar actualizaciones; dos URL de Preview distintas no verifican la sustitución A → B.
+
+## Corrección de Vercel Toolbar: 6 de diciembre de 2026
+
+Evidencia manual comunicada para el Preview del PR #9: /index.html respondió HTTP 200 con 1968 bytes y SHA-256 distinto del inventario; la solicitud con x-vercel-skip-toolbar: 1 respondió HTTP 200 con 1805 bytes y SHA-256 coincidente. Esas medidas corresponden a ese despliegue, no son tamaños fijos exigidos por el worker ni una reproducción independiente realizada durante esta corrección. También se comunicó la apertura offline satisfactoria en localhost.
+
+La plantilla cambia únicamente las opciones de descarga del HTML. El generador ya incluye la plantilla en la huella de compilación, por lo que produce automáticamente una versión/caché nueva al reconstruir, sin editar dist/sw.js manualmente. El inventario conserva tamaños y revisiones; la validación existente del worker compara SHA-256, sin una comprobación independiente de longitud.
+
+Se agregan regresiones para comprobar la cabecera exclusiva de HTML, el precache y recuperación del HTML sin Toolbar, y el rechazo de contenido alterado incluso si conserva su tamaño y recibió la cabecera. Las pruebas usan fetch y CacheStorage simulados.
+
+Para repetir la validación cuando se publique una actualización autorizada del Preview:
+
+1. Abrir con conexión el nuevo despliegue y revisar en Network la descarga de /index.html iniciada por el worker.
+2. Confirmar la cabecera de solicitud x-vercel-skip-toolbar: 1, HTTP 200 sin redirecciones y HTML idéntico al inventario de esa compilación. Las descargas de JS, fuentes e imágenes no deben llevar esa cabecera.
+3. Comprobar que install completa y que el worker alcanza activated, o waiting si existe una versión anterior con ventanas abiertas. Cerrar esas ventanas para permitir la activación normal; no forzar skipWaiting.
+4. Revisar la caché de la nueva versión y repetir recarga, cierre/reapertura offline y recuperación de conexión.
+5. Si reaparece una página de acceso o una huella distinta, conservar el fallo y revisar la protección/transformación del servidor; no desactivar la integridad ni introducir credenciales.
+
+La repetición en Vercel Preview con esta corrección queda pendiente. No se crea un nuevo despliegue, commit ni actualización del PR durante este trabajo.
+
+Referencia: [Vercel: cabecera para omitir Toolbar por solicitud](https://vercel.com/docs/vercel-toolbar/managing-toolbar#disable-toolbar-for-automation).
 
 ## Protocolo manual de Chrome o Edge
 

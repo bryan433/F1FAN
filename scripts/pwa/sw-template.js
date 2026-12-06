@@ -9,7 +9,12 @@ const resourcesByPath = new Map(RESOURCES.map(resource => [resource.url, resourc
 
 async function fetchVerified(resource) {
   const url = new URL(resource.url, self.location.origin).href;
-  const response = await fetch(url, { cache: 'no-store', credentials: 'omit', redirect: 'error' });
+  const options = { cache: 'no-store', credentials: 'omit', redirect: 'error' };
+  if (resource.url.endsWith('.html')) {
+    // Request the exported HTML without Preview Toolbar injection; integrity checks still apply.
+    options.headers = { 'x-vercel-skip-toolbar': '1' };
+  }
+  const response = await fetch(url, options);
   if (response.status !== 200 || response.redirected || response.url !== url
       || response.type === 'opaque' || response.type === 'opaqueredirect') {
     throw new Error('Respuesta estática no válida: ' + resource.url);
