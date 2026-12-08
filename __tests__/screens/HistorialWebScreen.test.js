@@ -6,6 +6,8 @@ import LocalStorageManager from '../../src/storage/LocalStorageManager';
 import { seasonsResponse, bahrain, monza, silverstone, winners2024, qualifying2024, raceResponse, okResponse } from '../fixtures/jolpica';
 
 jest.mock('../../src/storage/LocalStorageManager', () => ({
+  obtenerTemporadaSeleccionada: jest.fn(),
+  guardarTemporadaSeleccionada: jest.fn(),
   obtenerCache: jest.fn(),
   guardarCache: jest.fn(),
   obtenerUltimaCopiaCache: jest.fn(),
@@ -44,6 +46,8 @@ beforeEach(() => {
   jest.spyOn(Animated, 'timing').mockImplementation(
     jest.requireActual('react-native/Libraries/Animated/AnimatedMock').default.timing,
   );
+  LocalStorageManager.obtenerTemporadaSeleccionada.mockResolvedValue(null);
+  LocalStorageManager.guardarTemporadaSeleccionada.mockResolvedValue(undefined);
   LocalStorageManager.obtenerCache.mockResolvedValue(null);
   LocalStorageManager.obtenerUltimaCopiaCache.mockResolvedValue(null);
   LocalStorageManager.guardarCache.mockResolvedValue(undefined);

@@ -11,8 +11,11 @@ test('guarda temporadas independientes sin modificar favoritos ni ajustes', asyn
   await AsyncStorage.setItem('@f1fan_user_settings', '{"modoExperto":true}');
   await LocalStorageManager.guardarTemporadaSeleccionada('calendario', 2025);
   await LocalStorageManager.guardarTemporadaSeleccionada('clasificacion', '2024');
+  await LocalStorageManager.guardarTemporadaSeleccionada('historico', '1950');
   expect(await LocalStorageManager.obtenerTemporadaSeleccionada('calendario')).toBe('2025');
   expect(await LocalStorageManager.obtenerTemporadaSeleccionada('clasificacion')).toBe('2024');
+  expect(await LocalStorageManager.obtenerTemporadaSeleccionada('historico')).toBe('1950');
+  expect(await AsyncStorage.getItem('@f1fan_history_season')).toBe('1950');
   expect(await AsyncStorage.getItem('@f1fan_calendar_season')).toBe('2025');
   expect(await AsyncStorage.getItem('@f1fan_standings_season')).toBe('2024');
   expect(await AsyncStorage.getItem('@f1fan_favorite_drivers')).toBe('[{"driverId":"piloto_prueba"}]');

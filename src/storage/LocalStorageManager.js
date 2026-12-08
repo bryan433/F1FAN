@@ -59,6 +59,7 @@ const AJUSTES_PREDETERMINADOS = {
 const SEASON_KEYS = {
   calendario: '@f1fan_calendar_season',
   clasificacion: '@f1fan_standings_season',
+  historico: '@f1fan_history_season',
 };
 const seasonWrites = new Map();
 
