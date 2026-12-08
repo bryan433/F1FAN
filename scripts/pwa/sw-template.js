@@ -95,16 +95,31 @@ async function serveStatic(resource, isNavigation) {
   }
 }
 
+// Expo SDK 51 requests exported icon fonts with platform/hash and a literal @expo.
+// Accept only these two path spellings and the exact known filename; never decode
+// arbitrary paths or ignore search parameters for other shell/API resources.
+function expoIconFontResource(url) {
+  const font = /^\/assets\/node_modules\/(?:@expo|%40expo)\/vector-icons\/build\/vendor\/react-native-vector-icons\/Fonts\/([A-Za-z0-9_-]+)\.([a-f0-9]{32})\.ttf$/.exec(url.pathname);
+  if (!font) return null;
+  const canonical = url.pathname.replace('/node_modules/@expo/', '/node_modules/%40expo/');
+  const resource = resourcesByPath.get(canonical);
+  if (!resource) return null;
+  if (url.search && url.search !== '?platform=web&hash=' + font[2]
+      && url.search !== '?hash=' + font[2] + '&platform=web') return null;
+  return resource;
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== 'GET' || url.origin !== self.location.origin || url.search
+  if (request.method !== 'GET' || url.origin !== self.location.origin
       || request.headers.has('authorization') || request.headers.has('range')) return;
 
   // React Navigation currently uses local state, with no URL linking.
   const isNavigation = request.mode === 'navigate';
   const pathname = isNavigation && url.pathname === '/' ? '/index.html' : url.pathname;
-  const resource = resourcesByPath.get(pathname);
+  const resource = url.search ? expoIconFontResource(url)
+    : resourcesByPath.get(pathname) || expoIconFontResource(url);
   if (!resource || (isNavigation && pathname !== '/index.html')) return;
   event.respondWith(serveStatic(resource, isNavigation));
 });
