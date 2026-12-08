@@ -5,8 +5,7 @@ import Header from '../components/Header';
 import StandingsTable from '../components/StandingsTable';
 import LoadingScreen from '../components/LoadingScreen';
 import SeasonSelector from '../components/SeasonSelector';
-import { getSeasons } from '../services/JolpicaService';
-import { getChileDateTimeParts } from '../utils/timezone';
+import useSeasonSelection from '../hooks/useSeasonSelection';
 import F1DataService from '../services/F1DataService';
 import LocalStorageManager from '../storage/LocalStorageManager';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,13 +14,11 @@ import { resolveDriverFavorites } from '../utils/favorites';
 export default function ClasificacionScreen({ navigation, route }) {
   const routeYear = String(route?.params?.season ?? '').trim();
   const routeSeason = /^\d{4}$/.test(routeYear) && Number(routeYear) >= 1950 ? routeYear : null;
-  const [season, setSeason] = useState(() => routeSeason ?? getChileDateTimeParts(Date.now())?.fechaChile.slice(0, 4));
-  const [seasons, setSeasons] = useState(null);
-  const [selectorVisible, setSelectorVisible] = useState(false);
-  const [loadingSeasons, setLoadingSeasons] = useState(false);
-  const [seasonsError, setSeasonsError] = useState(null);
-  const [seasonsWarning, setSeasonsWarning] = useState(null);
-  const seasonsInFlight = useRef(false);
+  const {
+    selectedSeason: season, ready, preferenceWarning, seasons, selectorVisible,
+    loadingSeasons, seasonsError, seasonsWarning, loadSeasons,
+    openSeasonSelector, closeSeasonSelector, chooseSeason,
+  } = useSeasonSelection('clasificacion', routeSeason);
   const [snapshot, setSnapshot] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -49,6 +46,7 @@ export default function ClasificacionScreen({ navigation, route }) {
   }, []);
 
   const loadStandings = useCallback(() => {
+    if (!ready) return Promise.resolve();
     // El primer evento focus puede coincidir con el montaje.
     if (inFlight.current && inFlight.current.season === season) return inFlight.current.promise;
     const promise = F1DataService.getChampionshipStandings(season)
@@ -75,7 +73,7 @@ export default function ClasificacionScreen({ navigation, route }) {
       });
     inFlight.current = { season, promise };
     return promise;
-  }, [season, loadPreferences]);
+  }, [season, ready, loadPreferences]);
 
   useEffect(() => {
     mounted.current = true;
@@ -88,16 +86,6 @@ export default function ClasificacionScreen({ navigation, route }) {
     };
   }, [loadPreferences]);
 
-  // Solo un cambio explícito de navegación reemplaza la selección del usuario.
-  useEffect(() => {
-    if (!routeSeason) return;
-    inFlight.current = null;
-    setSnapshot(null);
-    setError(null);
-    setLoading(true);
-    setSeason(routeSeason);
-  }, [routeSeason]);
-
   useEffect(() => {
     setLoading(true);
     setSnapshot(null);
@@ -108,32 +96,8 @@ export default function ClasificacionScreen({ navigation, route }) {
     return () => { inFlight.current = null; unsubscribe(); };
   }, [navigation, loadStandings]);
 
-  const loadSeasons = async () => {
-    if (seasonsInFlight.current) return;
-    seasonsInFlight.current = true;
-    setLoadingSeasons(true);
-    setSeasonsError(null);
-    setSeasonsWarning(null);
-    try {
-      const result = await getSeasons();
-      if (!mounted.current) return;
-      setSeasons(result.data);
-      setSeasonsWarning(result.warning);
-    } catch {
-      if (mounted.current) setSeasonsError('No se pudieron cargar las temporadas de Jolpica.');
-    } finally {
-      seasonsInFlight.current = false;
-      if (mounted.current) setLoadingSeasons(false);
-    }
-  };
-
-  const openSeasonSelector = () => {
-    setSelectorVisible(true);
-    if (seasons === null) loadSeasons();
-  };
-
   const selectSeason = year => {
-    setSelectorVisible(false);
+    chooseSeason(year);
     if (year === season) return;
     // Invalida la consulta anterior antes del efecto del nuevo año.
     inFlight.current = null;
@@ -141,7 +105,6 @@ export default function ClasificacionScreen({ navigation, route }) {
     setError(null);
     setLoading(true);
     setRefreshing(false);
-    setSeason(year);
   };
 
   const onRefresh = () => {
@@ -223,7 +186,7 @@ export default function ClasificacionScreen({ navigation, route }) {
           <SeasonSelector selectedSeason={season} seasons={seasons ?? []}
             accessibilityLabel="Seleccionar temporada de clasificación" triggerStyle={styles.seasonTrigger}
             visible={selectorVisible} loading={loadingSeasons} error={seasonsError} warning={seasonsWarning}
-            onOpen={openSeasonSelector} onClose={() => setSelectorVisible(false)}
+            onOpen={openSeasonSelector} onClose={closeSeasonSelector}
             onSelect={selectSeason} onRetry={loadSeasons} />
         </View>
         <TouchableOpacity style={styles.compareBtn}
@@ -233,6 +196,8 @@ export default function ClasificacionScreen({ navigation, route }) {
           <Text style={styles.compareBtnText}>Comparar</Text>
         </TouchableOpacity>
       </View>
+
+      {preferenceWarning && <Text accessibilityRole="alert" style={styles.seasonText}>{preferenceWarning}</Text>}
 
       {/* Barra de Filtro en Vivo */}
       <View style={styles.searchBarContainer}>
