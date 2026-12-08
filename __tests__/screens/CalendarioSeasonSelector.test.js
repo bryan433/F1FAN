@@ -74,7 +74,7 @@ test('consulta los años solo al abrir y muestra exactamente la lista publicada'
 });
 
 test('elegir 2025 consulta getCalendar(year), reemplaza los GP y conserva horarios de Santiago', async () => {
-  const getCalendar = jest.spyOn(F1DataService, 'getCalendar');
+  const getCalendar = jest.spyOn(F1DataService, 'getCalendarSnapshot');
   openCalendar();
   await screen.findByText('GP de prueba');
   await selectSeason('2025');
@@ -101,7 +101,7 @@ test('volver a un año consultado reutiliza su caché y la lista de temporadas',
 });
 
 test('elegir el año actual cierra el selector sin recargar el calendario', async () => {
-  const getCalendar = jest.spyOn(F1DataService, 'getCalendar');
+  const getCalendar = jest.spyOn(F1DataService, 'getCalendarSnapshot');
   openCalendar();
   await screen.findByText('GP de prueba');
   await selectSeason('2026');
@@ -111,7 +111,7 @@ test('elegir el año actual cierra el selector sin recargar el calendario', asyn
 });
 
 test('cancelar el selector conserva la temporada y el contenido', async () => {
-  const getCalendar = jest.spyOn(F1DataService, 'getCalendar');
+  const getCalendar = jest.spyOn(F1DataService, 'getCalendarSnapshot');
   openCalendar();
   await screen.findByText('GP de prueba');
   fireEvent.press(screen.getByRole('button', { name: 'Seleccionar temporada del calendario' }));
@@ -156,7 +156,7 @@ test('una temporada vacía conserva el año seleccionado sin recuperar carreras 
 test('un fallo del año elegido permite reintentar ese año sin mostrar el calendario anterior', async () => {
   global.fetch.mockImplementation(url => url.endsWith('/2025.json')
     ? Promise.resolve({ ok: false, status: 503 }) : respond(url));
-  const getCalendar = jest.spyOn(F1DataService, 'getCalendar');
+  const getCalendar = jest.spyOn(F1DataService, 'getCalendarSnapshot');
   openCalendar();
   await screen.findByText('GP de prueba');
   await selectSeason('2025');
@@ -270,7 +270,7 @@ test('cerrar y reabrir durante la carga de temporadas no duplica la consulta', a
 });
 
 test('AppNavigator conserva temporada, ronda, búsqueda y filtro al volver del detalle', async () => {
-  const getCalendar = jest.spyOn(F1DataService, 'getCalendar');
+  const getCalendar = jest.spyOn(F1DataService, 'getCalendarSnapshot');
   render(<AppNavigator />);
   await screen.findByText('GP de prueba');
   fireEvent.press(screen.getByLabelText(/^Calendario, tab/));

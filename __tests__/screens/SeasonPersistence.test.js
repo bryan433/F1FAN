@@ -21,7 +21,7 @@ jest.mock('@expo/vector-icons', () => {
 const originalFetch = global.fetch;
 const cases = [
   { name: 'Calendario', Component: CalendarioScreen, key: '@f1fan_calendar_season',
-    selector: 'Seleccionar temporada del calendario', service: 'getCalendar',
+    selector: 'Seleccionar temporada del calendario', service: 'getCalendarSnapshot',
     content: year => `GP ${year}`, loading: 'Cargando calendario de carreras...' },
   { name: 'Clasificación', Component: ClasificacionScreen, key: '@f1fan_standings_season',
     selector: 'Seleccionar temporada de clasificación', service: 'getChampionshipStandings',
