@@ -61,42 +61,120 @@ async function loadWithCache(key, maxAgeMs, loader, includeOrigin = false) {
   }
 }
 
-// Separadas de las copias antiguas de OpenF1 y de los datos del Historial.
+// Conserva las claves v2 existentes; pilotos y constructores tienen copias independientes.
+const STANDINGS_TTL = 3600000;
 const standingsRequests = new Map();
 
-function getSeasonStandings(year, kind) {
-  if (!/^\d{4}$/.test(String(year)) || Number(year) < 1950) {
-    return Promise.reject(new Error('Temporada no válida.'));
+function standingsKey(year, kind) {
+  if (!/^\d{4}$/.test(String(year)) || Number(year) < 1950) throw new Error('Temporada no válida.');
+  return `jolpica_v2_${kind}_standings_${year}`;
+}
+
+function validateStandings(data, year, kind) {
+  if (!Array.isArray(data)) throw new Error('Clasificación de Jolpica no válida.');
+  const ids = new Set();
+  const text = value => value == null || typeof value === 'string';
+  const object = value => value && typeof value === 'object' && !Array.isArray(value);
+  let round;
+  for (const entry of data) {
+    const participant = kind === 'driver' ? entry?.Driver : entry?.Constructor;
+    const id = kind === 'driver' ? participant?.driverId : participant?.constructorId;
+    if (!object(entry) || String(entry.season) !== String(year) || !object(participant)
+        || typeof id !== 'string' || !id.trim() || ids.has(id)
+        || (entry.round != null && !/^\d+$/.test(String(entry.round)))) {
+      throw new Error('Identidad de clasificación no válida.');
+    }
+    if (ids.size && round !== entry.round) throw new Error('Rondas de clasificación incompatibles.');
+    round = entry.round;
+    for (const field of ['position', 'points', 'wins']) {
+      const value = entry[field];
+      if (value != null && (typeof value !== 'string' && typeof value !== 'number'
+          || String(value).trim() && (!Number.isFinite(Number(value)) || Number(value) < 0))) {
+        throw new Error('Cifras de clasificación no válidas.');
+      }
+    }
+    if (!text(entry.positionText) || !['givenName', 'familyName', 'code', 'nationality', 'permanentNumber', 'name']
+      .every(field => text(participant[field]))) throw new Error('Participante de clasificación no válido.');
+    if (kind === 'driver' && entry.Constructors != null && (!Array.isArray(entry.Constructors)
+      || entry.Constructors.some(team => !object(team) || !text(team.constructorId) || !text(team.name)))) {
+      throw new Error('Constructores de clasificación no válidos.');
+    }
+    ids.add(id);
   }
-  const key = `jolpica_v2_${kind}_standings_${year}`;
-  if (standingsRequests.has(key)) return standingsRequests.get(key);
-  const collection = kind === 'driver' ? 'DriverStandings' : 'ConstructorStandings';
-  const request = loadWithCache(key, 3600000, async () => ({
-    data: await fetchCollection(`/${year}/${kind}standings.json?limit=100`, 'StandingsTable', 'StandingsLists', lists => {
-      if (!Array.isArray(lists)) throw new Error('Clasificación de Jolpica no válida.');
-      return lists.flatMap(list => {
-        if (String(list.season) !== String(year) || !Array.isArray(list[collection])) {
-          throw new Error('La clasificación no corresponde a la temporada solicitada.');
-        }
-        return list[collection].map(entry => {
-          const id = kind === 'driver' ? entry.Driver?.driverId : entry.Constructor?.constructorId;
-          if (!id) throw new Error('Clasificación sin identidad de participante.');
-          return { ...entry, season: String(list.season), round: list.round ?? null };
-        });
-      });
-    }),
-    warning: null,
-  }), true).finally(() => standingsRequests.delete(key));
+}
+
+function standingsSnapshot(record, origin, kind, extra = {}) {
+  return {
+    data: record.data, origin, storedAt: record.timestamp,
+    stale: Date.now() - record.timestamp > STANDINGS_TTL, persisted: true,
+    incomplete: record.data.some(entry => ['position', 'points', 'wins'].some(field => entry[field] == null || String(entry[field]).trim() === '')
+      || (kind === 'driver' ? !entry.Driver.familyName || !entry.Constructors?.length : !entry.Constructor.name)),
+    warning: null, error: null, ...extra,
+  };
+}
+
+async function cachedStandings(year, kind) {
+  const record = await LocalStorageManager.obtenerEntradaCache(standingsKey(year, kind));
+  if (!record) return null;
+  try { validateStandings(record.data, year, kind); } catch { return null; }
+  return standingsSnapshot(record, Date.now() - record.timestamp > STANDINGS_TTL ? 'stale-cache' : 'cache', kind);
+}
+
+/** Solo lectura local: cualquiera de las tablas válidas acredita el año guardado. */
+export async function getCachedSeasonStandings(year) {
+  const [drivers, teams] = await Promise.all([cachedStandings(year, 'driver'), cachedStandings(year, 'constructor')]);
+  return drivers || teams ? { drivers, teams } : null;
+}
+
+function getSeasonStandings(year, kind, { forceRefresh = false } = {}) {
+  let key;
+  try { key = standingsKey(year, kind); } catch (error) { return Promise.reject(error); }
+  const pending = standingsRequests.get(key);
+  if (pending && (!forceRefresh || pending.forceRefresh)) return pending.promise;
+  const request = { forceRefresh };
   standingsRequests.set(key, request);
-  return request;
+  const isCurrent = () => standingsRequests.get(key) === request;
+  request.promise = (async () => {
+    const cached = await cachedStandings(year, kind);
+    if (cached && !cached.stale && !forceRefresh) return cached;
+    let data;
+    try {
+      const collection = kind === 'driver' ? 'DriverStandings' : 'ConstructorStandings';
+      data = await fetchCollection(`/${year}/${kind}standings.json?limit=100`, 'StandingsTable', 'StandingsLists', lists => {
+        if (!Array.isArray(lists)) throw new Error('Clasificación de Jolpica no válida.');
+        return lists.flatMap(list => {
+          if (String(list?.season) !== String(year) || !Array.isArray(list?.[collection])) {
+            throw new Error('La clasificación no corresponde a la temporada solicitada.');
+          }
+          return list[collection].map(entry => ({ ...entry, season: String(list.season), round: list.round ?? null }));
+        });
+      }, true);
+      validateStandings(data, year, kind);
+    } catch (error) {
+      const backup = await cachedStandings(year, kind);
+      if (backup) return { ...backup,
+        warning: 'No se pudo actualizar con Jolpica. Mostrando la última copia guardada.', error: error.message,
+      };
+      error.code = 'STANDINGS_UNAVAILABLE';
+      throw error;
+    }
+    let saved = null;
+    let warning = null;
+    try { saved = await LocalStorageManager.guardarCacheConfirmada(key, data, isCurrent); }
+    catch { warning = 'No se pudo guardar esta respuesta para consultarla sin conexión.'; }
+    return standingsSnapshot({ data, timestamp: saved?.timestamp ?? Date.now() }, 'api', kind, {
+      storedAt: saved?.timestamp ?? null, stale: false, persisted: Boolean(saved), warning,
+    });
+  })().finally(() => { if (isCurrent()) standingsRequests.delete(key); });
+  return request.promise;
 }
 
-export function getSeasonDriverStandings(year) {
-  return getSeasonStandings(year, 'driver');
+export function getSeasonDriverStandings(year, options) {
+  return getSeasonStandings(year, 'driver', options);
 }
 
-export function getSeasonConstructorStandings(year) {
-  return getSeasonStandings(year, 'constructor');
+export function getSeasonConstructorStandings(year, options) {
+  return getSeasonStandings(year, 'constructor', options);
 }
 
 function driverName(driver) {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getSeasons, getCachedSeasonCalendar } from '../services/JolpicaService';
+import { getSeasons, getCachedSeasonCalendar, getCachedSeasonStandings } from '../services/JolpicaService';
 import LocalStorageManager from '../storage/LocalStorageManager';
 import { getChileDateTimeParts } from '../utils/timezone';
 
@@ -59,8 +59,9 @@ export default function useSeasonSelection(scope, routeSeason = null) {
         if (!isCurrent()) return;
         if (available?.includes(saved)) setSelectedSeason(saved);
         else if (available === null) {
-          // Solo Calendario puede acreditar el año mediante una copia pública validada.
-          const local = scope === 'calendario' ? await getCachedSeasonCalendar(saved) : null;
+          // Cada pantalla acredita el año únicamente con sus propias copias públicas validadas.
+          const local = scope === 'calendario' ? await getCachedSeasonCalendar(saved)
+            : scope === 'clasificacion' ? await getCachedSeasonStandings(saved) : null;
           if (!isCurrent()) return;
           if (local) {
             setSelectedSeason(saved);
