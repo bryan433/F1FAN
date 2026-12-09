@@ -4,7 +4,7 @@ import { DRIVERS, TEAMS } from '../data/teamsAndDrivers';
 import { LIVE_TIMING_DATA } from '../data/mockData';
 import { Piloto } from '../models/Piloto';
 import { Escuderia } from '../models/Escuderia';
-import { getSeasonCalendar, getSeasons, getSeasonDriverStandings, getSeasonConstructorStandings } from './JolpicaService';
+import { getSeasonCalendar, getSeasonCalendarSnapshot, getSeasons, getSeasonDriverStandings, getSeasonConstructorStandings } from './JolpicaService';
 import { adaptSeasonCalendar, selectUpcomingGrandPrix, unavailableNextRace } from './JolpicaCalendarAdapter';
 import { getChileDateTimeParts } from '../utils/timezone';
 
@@ -43,12 +43,12 @@ class F1DataService {
   /** Clasificación verificable. No utiliza los respaldos de demostración antiguos.
    * Las incidencias son propias de cada tabla: un HTTP 404 no implica desconexión.
    */
-  async getChampionshipStandings(year) {
+  async getChampionshipStandings(year, options) {
     const localDate = getChileDateTimeParts(Date.now());
     const season = String(year ?? localDate?.fechaChile.slice(0, 4));
     if (!/^\d{4}$/.test(season) || Number(season) < 1950) throw new Error('Temporada no válida.');
     const [driverResult, teamResult] = await Promise.allSettled([
-      getSeasonDriverStandings(season), getSeasonConstructorStandings(season),
+      getSeasonDriverStandings(season, options), getSeasonConstructorStandings(season, options),
     ]);
     const favorites = await LocalStorageManager.obtenerFavoritos();
     const table = (result, transform) => result.status === 'fulfilled'
@@ -56,6 +56,8 @@ class F1DataService {
         data: result.value.data.map(transform), origin: result.value.origin,
         warning: result.value.warning, error: result.value.error || null,
         round: result.value.data[0]?.round ?? null,
+        storedAt: result.value.storedAt ?? null, stale: Boolean(result.value.stale),
+        persisted: Boolean(result.value.persisted), incomplete: Boolean(result.value.incomplete),
       }
       : { data: [], origin: null, warning: null, error: result.reason.message, round: null };
     const drivers = table(driverResult, entry => {
@@ -230,17 +232,23 @@ class F1DataService {
    */
   async getCalendar(year) {
     try {
-      const localDate = getChileDateTimeParts(Date.now());
-      const selectedYear = year ?? (localDate ? Number(localDate.fechaChile.slice(0, 4)) : null);
-      const result = await this._getCalendarResult(selectedYear, Date.now());
+      const result = await this.getCalendarSnapshot(year);
       this.calendarWarning = result.warning;
-      this.setOfflineMode(Boolean(result.warning));
+      this.setOfflineMode(result.origin !== 'api' && Boolean(result.warning));
       return result.data;
     } catch (error) {
       this.calendarWarning = null;
       this.setOfflineMode(true);
       throw error;
     }
+  }
+
+  /** Contrato adicional por respuesta, sin modificar el indicador global de conexión. */
+  async getCalendarSnapshot(year, options) {
+    const localDate = getChileDateTimeParts(Date.now());
+    const selectedYear = year ?? (localDate ? Number(localDate.fechaChile.slice(0, 4)) : null);
+    const result = await getSeasonCalendarSnapshot(selectedYear, options);
+    return { ...result, data: adaptSeasonCalendar(result.data, selectedYear, Date.now(), result.warning) };
   }
 
   /**

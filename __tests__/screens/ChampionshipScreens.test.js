@@ -39,7 +39,7 @@ test('Clasificación carga datos reales del contrato, temporada, procedencia y r
   expect(screen.getByText('Consultando posiciones...')).toBeTruthy();
   await screen.findByText('A. PRUEBA');
   expect(screen.getByText('CAMPEONATO MUNDIAL 2026')).toBeTruthy();
-  expect(screen.getByText('Pilotos · Jolpica · API · ronda 20')).toBeTruthy();
+  expect(screen.getByText('Procedencia: API Jolpica · ronda 20')).toBeTruthy();
   expect(screen.queryByText(/2024|Sin conexión/)).toBeNull();
   fireEvent.press(screen.getByText('A. PRUEBA'));
   expect(nav.navigate).toHaveBeenCalledWith('PerfilPiloto', { driverId: 81, driver: expect.objectContaining({ source: 'jolpica', season: '2026', driverId: 'piloto_prueba' }) });
@@ -62,8 +62,10 @@ test('el foco inicial simultáneo no duplica la carga y volver al foco reutiliza
   await act(async () => { await focus(); });
   expect(service).toHaveBeenCalledTimes(1);
   await screen.findByText('A. PRUEBA');
-  await act(async () => { await focus(); });
-  expect(screen.getByText('Pilotos · Jolpica · caché local · ronda 20')).toBeTruthy();
+  // Tras restaurar la preferencia, React Navigation conserva el listener vigente.
+  const currentFocus = nav.addListener.mock.calls.at(-1)[1];
+  await act(async () => { await currentFocus(); });
+  expect(screen.getByText('Procedencia: copia local vigente · ronda 20')).toBeTruthy();
   expect(global.fetch).toHaveBeenCalledTimes(2);
 });
 
@@ -81,22 +83,22 @@ test('permite guardar y eliminar el favorito real sin repetir consultas HTTP', a
   expect(global.fetch).toHaveBeenCalledTimes(2);
 });
 
-test('Clasificación distingue HTTP 404 de desconexión y permite reintentar sin usar respaldos', async () => {
+test('Clasificación informa indisponibilidad ante HTTP 404 sin afirmar desconexión y permite reintentar', async () => {
   global.fetch.mockResolvedValue({ ok: false, status: 404 });
   render(<ClasificacionScreen navigation={navigation()} />);
-  await screen.findByText('Pilotos: No se pudo actualizar (Jolpica HTTP 404).');
+  await screen.findByText('No se pudo actualizar. Los datos no están disponibles.');
   expect(screen.queryByText(/Sin conexión|NORRIS|VERSTAPPEN|2024/)).toBeNull();
-  expect(screen.getByText('Pilotos: No hay clasificación disponible para esta temporada.')).toBeTruthy();
+  expect(screen.getByText('Sin copia local válida para esta temporada.')).toBeTruthy();
   global.fetch = mockStandingsFetch();
-  fireEvent.press(screen.getByText('Reintentar / Actualizar'));
+  fireEvent.press(screen.getByRole('button', { name: 'Actualizar clasificación' }));
   expect(await screen.findByText('A. PRUEBA')).toBeTruthy();
 });
 
 test('Clasificación informa una temporada vacía sin fabricar participantes', async () => {
   global.fetch = mockStandingsFetch({ drivers: [], teams: [] });
   render(<ClasificacionScreen navigation={navigation()} />);
-  await screen.findByText('Pilotos: No hay clasificación disponible para esta temporada.');
-  expect(screen.getByText('Constructores: No hay clasificación disponible para esta temporada.')).toBeTruthy();
+  await screen.findByText('No hay clasificación disponible para esta temporada.');
+  expect(screen.getAllByText('No hay clasificación disponible para esta temporada.')).toHaveLength(1);
   expect(screen.queryAllByText(/PTS \(/)).toHaveLength(0);
 });
 
@@ -105,7 +107,7 @@ test('Clasificación conserva una tabla válida aunque la otra falle', async () 
   global.fetch = jest.fn(url => url.includes('/driverstandings') ? success(url) : Promise.resolve({ ok: false, status: 503 }));
   render(<ClasificacionScreen navigation={navigation()} />);
   await screen.findByText('A. PRUEBA');
-  expect(screen.getByText('Constructores: No se pudo actualizar (Jolpica HTTP 503).')).toBeTruthy();
+  expect(screen.getByText('Constructores: No se pudo actualizar. Los datos no están disponibles.')).toBeTruthy();
 });
 
 test('Clasificación y Comparador identifican una copia real vencida sin afirmar falta de conexión', async () => {
@@ -114,7 +116,7 @@ test('Clasificación y Comparador identifican una copia real vencida sin afirmar
   global.fetch.mockResolvedValue({ ok: false, status: 503 });
   const first = render(<ClasificacionScreen navigation={navigation()} />);
   await screen.findByText('A. PRUEBA');
-  expect(screen.getByText('Pilotos · Jolpica · última copia guardada · ronda 20')).toBeTruthy();
+  expect(screen.getByText('Procedencia: copia local vencida · ronda 20')).toBeTruthy();
   expect(screen.queryByText(/Sin conexión/)).toBeNull();
   first.unmount();
   render(<ComparadorScreen navigation={navigation()} />);

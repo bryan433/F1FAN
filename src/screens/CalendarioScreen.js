@@ -6,52 +6,60 @@ import RaceCard from '../components/RaceCard';
 import OfflineBanner from '../components/OfflineBanner';
 import LoadingScreen from '../components/LoadingScreen';
 import SeasonSelector from '../components/SeasonSelector';
-import { getSeasons } from '../services/JolpicaService';
+import useSeasonSelection from '../hooks/useSeasonSelection';
 import F1DataService from '../services/F1DataService';
-import { getChileDateTimeParts, isValidCalendarDate } from '../utils/timezone';
+import { isValidCalendarDate, getChileDateTimeParts } from '../utils/timezone';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function CalendarioScreen({ navigation }) {
   const [filterTab, setFilterTab] = useState('todo'); // 'todo' | 'proximas' | 'anteriores'
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedSeason, setSelectedSeason] = useState(() => getChileDateTimeParts(Date.now())?.fechaChile.slice(0, 4) ?? null);
-  const [seasons, setSeasons] = useState(null);
-  const [selectorVisible, setSelectorVisible] = useState(false);
-  const [loadingSeasons, setLoadingSeasons] = useState(false);
-  const [seasonsError, setSeasonsError] = useState(null);
-  const [seasonsWarning, setSeasonsWarning] = useState(null);
-  const seasonsInFlight = useRef(false);
+  const {
+    selectedSeason, ready, preferenceWarning, seasons, selectorVisible,
+    loadingSeasons, seasonsError, seasonsWarning, loadSeasons,
+    openSeasonSelector, closeSeasonSelector, chooseSeason,
+  } = useSeasonSelection('calendario');
   const [calendar, setCalendar] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const [warning, setWarning] = useState(null);
+  const [metadata, setMetadata] = useState(null);
+  const [errorDetail, setErrorDetail] = useState(null);
   const mounted = useRef(false);
   const request = useRef(0);
 
-  const loadCalendar = useCallback(async () => {
+  const loadCalendar = useCallback(async (options = {}) => {
+    if (!ready) return;
     const currentRequest = ++request.current;
     setLoading(true);
     setError(null);
     setWarning(null);
+    setMetadata(null);
+    setErrorDetail(null);
     setCalendar([]);
     try {
       // El año se elige en pantalla; el servicio mantiene transformación y caché.
-      const data = await F1DataService.getCalendar(selectedSeason);
+      const result = options.forceRefresh
+        ? await F1DataService.getCalendarSnapshot(selectedSeason, { forceRefresh: true })
+        : await F1DataService.getCalendarSnapshot(selectedSeason);
+      const data = result.data;
       if (!Array.isArray(data)) throw new Error('Calendario no válido.');
       if (!mounted.current || currentRequest !== request.current) return;
       setCalendar(data);
-      setWarning(F1DataService.calendarWarning || data.find(race => race.warning)?.warning || null);
+      setMetadata(result);
+      setWarning(result.warning);
     } catch (e) {
       if (!mounted.current || currentRequest !== request.current) return;
       setError('No se pudo cargar el calendario.');
+      if (e.code === 'CALENDAR_UNAVAILABLE') setErrorDetail('No se pudo consultar Jolpica y no hay una copia local válida de esta temporada.');
     } finally {
       if (mounted.current && currentRequest === request.current) {
         setLoading(false);
         setRefreshing(false);
       }
     }
-  }, [selectedSeason]);
+  }, [selectedSeason, ready]);
 
   useEffect(() => {
     mounted.current = true;
@@ -62,33 +70,8 @@ export default function CalendarioScreen({ navigation }) {
     };
   }, [loadCalendar]);
 
-  const loadSeasons = async () => {
-    if (seasonsInFlight.current) return;
-    seasonsInFlight.current = true;
-    setLoadingSeasons(true);
-    setSeasonsError(null);
-    setSeasonsWarning(null);
-    try {
-      const result = await getSeasons();
-      if (!mounted.current) return;
-      setSeasons(result.data);
-      setSeasonsWarning(result.warning);
-    } catch {
-      if (mounted.current) setSeasonsError('No se pudieron cargar las temporadas de Jolpica.');
-    } finally {
-      seasonsInFlight.current = false;
-      if (mounted.current) setLoadingSeasons(false);
-    }
-  };
-
-  const openSeasonSelector = () => {
-    setSelectorVisible(true);
-    // La lista se consulta al abrir, sin descargar calendarios de otros años.
-    if (seasons === null) loadSeasons();
-  };
-
   const selectSeason = year => {
-    setSelectorVisible(false);
+    chooseSeason(year);
     if (year === selectedSeason) return;
     // Invalida de inmediato la consulta anterior, incluso antes del próximo efecto.
     request.current += 1;
@@ -97,17 +80,17 @@ export default function CalendarioScreen({ navigation }) {
     setRefreshing(false);
     setError(null);
     setWarning(null);
-    setSelectedSeason(year);
   };
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadCalendar();
+    await loadCalendar({ forceRefresh: true });
   };
 
   const now = Date.now();
   const todayUTC = new Date(now).toISOString().slice(0, 10);
   const season = selectedSeason;
+  const stored = metadata?.storedAt ? getChileDateTimeParts(metadata.storedAt) : null;
 
   const filteredRaces = calendar.filter((race) => {
     // 1. Filtro por pestañas de tiempo (programadas)
@@ -154,8 +137,24 @@ export default function CalendarioScreen({ navigation }) {
       <OfflineBanner visible={Boolean(warning)} message={warning || ''} />
       <SeasonSelector selectedSeason={selectedSeason} seasons={seasons ?? []}
         visible={selectorVisible} loading={loadingSeasons} error={seasonsError} warning={seasonsWarning}
-        onOpen={openSeasonSelector} onClose={() => setSelectorVisible(false)}
+        onOpen={openSeasonSelector} onClose={closeSeasonSelector}
         onSelect={selectSeason} onRetry={loadSeasons} />
+      {preferenceWarning && <Text accessibilityRole="alert" style={styles.filterNotice}>{preferenceWarning}</Text>}
+
+      <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
+        {metadata && <>
+          <Text style={styles.historySub}>Procedencia: {metadata.origin === 'api' ? 'API Jolpica' : metadata.stale ? 'copia local vencida' : 'copia local vigente'}</Text>
+          {metadata.origin !== 'api' && stored && <Text style={styles.historySub}>Guardado local: {stored.fechaChile} {stored.horaChile} (Santiago)</Text>}
+          {metadata.origin !== 'api' && <Text style={styles.historySub}>El plazo de caché no confirma cambios recientes en Jolpica.</Text>}
+          {metadata.origin === 'api' && metadata.persisted && <Text style={styles.historySub}>Respuesta guardada para consulta local.</Text>}
+          {metadata.incomplete && <Text style={styles.historySub}>Información parcial: algunos datos u horarios no están publicados.</Text>}
+        </>}
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Actualizar calendario"
+          disabled={loading || !ready} accessibilityState={{ disabled: loading || !ready }}
+          onPress={() => loadCalendar({ forceRefresh: true })} style={styles.tabButton}>
+          <Text style={styles.tabTextActive}>Actualizar calendario</Text>
+        </TouchableOpacity>
+      </View>
 
       {/* Barra de Búsqueda en Vivo */}
       <View style={styles.searchBarContainer}>
@@ -216,6 +215,7 @@ export default function CalendarioScreen({ navigation }) {
         {!loading && error && (
           <View style={styles.historyCard}>
             <Text accessibilityRole="alert" style={styles.historyTitle}>{error}</Text>
+            {errorDetail && <Text style={styles.historySub}>{errorDetail}</Text>}
             <TouchableOpacity accessibilityRole="button" onPress={loadCalendar} style={styles.tabButton}>
               <Text style={styles.tabTextActive}>Reintentar</Text>
             </TouchableOpacity>

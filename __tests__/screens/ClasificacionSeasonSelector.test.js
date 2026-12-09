@@ -205,7 +205,7 @@ test('seleccionar de nuevo el mismo año no recarga y volver a otro ya consultad
   await screen.findByText('C. HISTÓRICA');
   await selectSeason('2026');
   await screen.findByText('B. ENSAYO');
-  expect(screen.getByText('Pilotos · Jolpica · caché local · ronda 20')).toBeTruthy();
+  expect(screen.getByText('Procedencia: copia local vigente · ronda 20')).toBeTruthy();
   expect(global.fetch).toHaveBeenCalledTimes(5); // Dos tablas por año y una lista.
 });
 
@@ -239,8 +239,8 @@ test('una temporada vacía no recupera participantes del año anterior y mantien
   openClassification();
   await screen.findByText('B. ENSAYO');
   await selectSeason('1950');
-  await screen.findByText('Pilotos: No hay clasificación disponible para esta temporada.');
-  expect(screen.getByText('Constructores: No hay clasificación disponible para esta temporada.')).toBeTruthy();
+  await screen.findByText('No hay clasificación disponible para esta temporada.');
+  expect(screen.getAllByText('No hay clasificación disponible para esta temporada.')).toHaveLength(1);
   expect(screen.getByText('CAMPEONATO MUNDIAL 1950')).toBeTruthy();
   expect(screen.queryByText('A. PRUEBA')).toBeNull();
   fireEvent.press(screen.getByText('CONSTRUCTORES'));
@@ -253,12 +253,12 @@ test('HTTP 404 en un año nuevo informa el error sin desconexión ficticia ni da
   openClassification();
   await screen.findByText('A. PRUEBA');
   await selectSeason('2025');
-  await screen.findByText('Pilotos: No se pudo actualizar (Jolpica HTTP 404).');
-  expect(screen.getByText('Constructores: No se pudo actualizar (Jolpica HTTP 404).')).toBeTruthy();
+  await screen.findByText('No se pudo actualizar. Los datos no están disponibles.');
+  expect(screen.getAllByText('No se pudo actualizar. Los datos no están disponibles.')).toHaveLength(1);
   expect(screen.queryByText(/Sin conexión|A\. PRUEBA|225.5/)).toBeNull();
   expect(screen.getByText('CAMPEONATO MUNDIAL 2025')).toBeTruthy();
   global.fetch.mockImplementation(respond);
-  fireEvent.press(screen.getByText('Reintentar / Actualizar'));
+  fireEvent.press(screen.getByRole('button', { name: 'Actualizar clasificación' }));
   expect(await screen.findByText('C. HISTÓRICA')).toBeTruthy();
 });
 
@@ -269,7 +269,7 @@ test('un fallo parcial conserva solo la tabla válida de la temporada selecciona
   await screen.findByText('A. PRUEBA');
   await selectSeason('2025');
   await screen.findByText('C. HISTÓRICA');
-  expect(screen.getByText('Constructores: No se pudo actualizar (Jolpica HTTP 503).')).toBeTruthy();
+  expect(screen.getByText('Constructores: No se pudo actualizar. Los datos no están disponibles.')).toBeTruthy();
   fireEvent.press(screen.getByText('CONSTRUCTORES'));
   expect(screen.queryByText('225.5')).toBeNull();
   expect(screen.queryByText('Equipo de prueba')).toBeNull();
@@ -284,8 +284,8 @@ test('una copia vencida de la temporada elegida se identifica como caché sin me
   await screen.findByText('B. ENSAYO');
   await selectSeason('2025');
   await screen.findByText('C. HISTÓRICA');
-  expect(screen.getByText('Pilotos · Jolpica · última copia guardada · ronda 20')).toBeTruthy();
-  expect(screen.getByText('Pilotos: No se pudo actualizar (Jolpica HTTP 503).')).toBeTruthy();
+  expect(screen.getByText('Procedencia: copia local vencida · ronda 20')).toBeTruthy();
+  expect(screen.getByText('No se pudo actualizar. Se muestran los últimos datos guardados.')).toBeTruthy();
   expect(screen.queryByText('B. ENSAYO')).toBeNull();
   expect(screen.queryByText('125.5')).toBeNull();
 });

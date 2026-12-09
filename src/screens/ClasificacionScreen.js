@@ -5,23 +5,21 @@ import Header from '../components/Header';
 import StandingsTable from '../components/StandingsTable';
 import LoadingScreen from '../components/LoadingScreen';
 import SeasonSelector from '../components/SeasonSelector';
-import { getSeasons } from '../services/JolpicaService';
-import { getChileDateTimeParts } from '../utils/timezone';
+import useSeasonSelection from '../hooks/useSeasonSelection';
 import F1DataService from '../services/F1DataService';
 import LocalStorageManager from '../storage/LocalStorageManager';
 import { Ionicons } from '@expo/vector-icons';
 import { resolveDriverFavorites } from '../utils/favorites';
+import { getChileDateTimeParts } from '../utils/timezone';
 
 export default function ClasificacionScreen({ navigation, route }) {
   const routeYear = String(route?.params?.season ?? '').trim();
   const routeSeason = /^\d{4}$/.test(routeYear) && Number(routeYear) >= 1950 ? routeYear : null;
-  const [season, setSeason] = useState(() => routeSeason ?? getChileDateTimeParts(Date.now())?.fechaChile.slice(0, 4));
-  const [seasons, setSeasons] = useState(null);
-  const [selectorVisible, setSelectorVisible] = useState(false);
-  const [loadingSeasons, setLoadingSeasons] = useState(false);
-  const [seasonsError, setSeasonsError] = useState(null);
-  const [seasonsWarning, setSeasonsWarning] = useState(null);
-  const seasonsInFlight = useRef(false);
+  const {
+    selectedSeason: season, ready, preferenceWarning, seasons, selectorVisible,
+    loadingSeasons, seasonsError, seasonsWarning, loadSeasons,
+    openSeasonSelector, closeSeasonSelector, chooseSeason,
+  } = useSeasonSelection('clasificacion', routeSeason);
   const [snapshot, setSnapshot] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -48,10 +46,16 @@ export default function ClasificacionScreen({ navigation, route }) {
     }
   }, []);
 
-  const loadStandings = useCallback(() => {
+  const loadStandings = useCallback((options = {}) => {
+    if (!ready) return Promise.resolve();
     // El primer evento focus puede coincidir con el montaje.
-    if (inFlight.current && inFlight.current.season === season) return inFlight.current.promise;
-    const promise = F1DataService.getChampionshipStandings(season)
+    const forceRefresh = options.forceRefresh === true;
+    if (inFlight.current && inFlight.current.season === season
+        && (!forceRefresh || inFlight.current.forceRefresh)) return inFlight.current.promise;
+    const query = forceRefresh
+      ? F1DataService.getChampionshipStandings(season, { forceRefresh: true })
+      : F1DataService.getChampionshipStandings(season);
+    const promise = query
       .then(async result => {
         if (!mounted.current || inFlight.current?.promise !== promise) return;
         await loadPreferences();
@@ -73,9 +77,9 @@ export default function ClasificacionScreen({ navigation, route }) {
           }
         }
       });
-    inFlight.current = { season, promise };
+    inFlight.current = { season, promise, forceRefresh };
     return promise;
-  }, [season, loadPreferences]);
+  }, [season, ready, loadPreferences]);
 
   useEffect(() => {
     mounted.current = true;
@@ -88,16 +92,6 @@ export default function ClasificacionScreen({ navigation, route }) {
     };
   }, [loadPreferences]);
 
-  // Solo un cambio explícito de navegación reemplaza la selección del usuario.
-  useEffect(() => {
-    if (!routeSeason) return;
-    inFlight.current = null;
-    setSnapshot(null);
-    setError(null);
-    setLoading(true);
-    setSeason(routeSeason);
-  }, [routeSeason]);
-
   useEffect(() => {
     setLoading(true);
     setSnapshot(null);
@@ -108,32 +102,8 @@ export default function ClasificacionScreen({ navigation, route }) {
     return () => { inFlight.current = null; unsubscribe(); };
   }, [navigation, loadStandings]);
 
-  const loadSeasons = async () => {
-    if (seasonsInFlight.current) return;
-    seasonsInFlight.current = true;
-    setLoadingSeasons(true);
-    setSeasonsError(null);
-    setSeasonsWarning(null);
-    try {
-      const result = await getSeasons();
-      if (!mounted.current) return;
-      setSeasons(result.data);
-      setSeasonsWarning(result.warning);
-    } catch {
-      if (mounted.current) setSeasonsError('No se pudieron cargar las temporadas de Jolpica.');
-    } finally {
-      seasonsInFlight.current = false;
-      if (mounted.current) setLoadingSeasons(false);
-    }
-  };
-
-  const openSeasonSelector = () => {
-    setSelectorVisible(true);
-    if (seasons === null) loadSeasons();
-  };
-
   const selectSeason = year => {
-    setSelectorVisible(false);
+    chooseSeason(year);
     if (year === season) return;
     // Invalida la consulta anterior antes del efecto del nuevo año.
     inFlight.current = null;
@@ -141,12 +111,11 @@ export default function ClasificacionScreen({ navigation, route }) {
     setError(null);
     setLoading(true);
     setRefreshing(false);
-    setSeason(year);
   };
 
   const onRefresh = () => {
     setRefreshing(true);
-    return loadStandings();
+    return loadStandings({ forceRefresh: true });
   };
 
   const handleToggleFavorite = async driver => {
@@ -202,17 +171,46 @@ export default function ClasificacionScreen({ navigation, route }) {
       })
     : teams;
 
-  const tableStatus = (label, table) => {
-    const origin = table.origin === 'api' ? 'API' : table.origin === 'cache' ? 'caché local' : 'última copia guardada';
-    return (
-      <View key={label} style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
-        {table.origin && <Text style={styles.seasonText}>{label} · Jolpica · {origin} · ronda {table.round ?? 'no disponible'}</Text>}
-        {table.warning && <Text style={styles.seasonText}>{label}: {table.warning}</Text>}
-        {table.error && <Text style={styles.seasonText}>{label}: No se pudo actualizar ({table.error}).</Text>}
-        {!table.data.length && <Text style={styles.seasonText}>{label}: No hay clasificación disponible para esta temporada.</Text>}
-      </View>
-    );
+  // Presentación únicamente: no altera las copias, los errores ni las consultas.
+  const tables = (snapshot ? [
+    { label: 'Pilotos', ...snapshot.drivers },
+    { label: 'Constructores', ...snapshot.teams },
+  ] : []).map(table => {
+    const stored = table.storedAt ? getChileDateTimeParts(table.storedAt) : null;
+    return { ...table, storedText: stored ? `${stored.fechaChile} ${stored.horaChile} (Santiago)` : null };
+  });
+  const originLabel = table => table.origin === 'api' ? 'API Jolpica'
+    : table.origin ? table.stale ? 'copia local vencida' : 'copia local vigente' : 'sin copia local válida';
+  const sameOriginAndDate = tables.length === 2 && tables[0].origin
+    && originLabel(tables[0]) === originLabel(tables[1]) && tables[0].storedText === tables[1].storedText;
+  const sameRound = tables.length === 2 && tables[0].round === tables[1].round;
+  const roundLabel = table => table.round == null ? '' : ` · ronda ${table.round}`;
+  const storedTables = tables.filter(table => table.storedText);
+  // La fecha visible tiene precisión de minutos, como en Calendario.
+  const sameStoredDate = storedTables.length === 2 && storedTables[0].storedText === storedTables[1].storedText;
+  // Agrupa solo mensajes idénticos; un fallo parcial conserva su identificación.
+  const notices = new Map();
+  const notice = (table, message) => {
+    if (!message) return;
+    if (!notices.has(message)) notices.set(message, []);
+    notices.get(message).push(table.label);
   };
+  for (const table of tables) {
+    if (table.error) {
+      // El servicio conserva table.error para depuración; no se expone su texto.
+      const hasBackup = table.persisted && ['cache', 'stale-cache'].includes(table.origin);
+      notice(table, hasBackup
+        ? table.data.length
+          ? 'No se pudo actualizar. Se muestran los últimos datos guardados.'
+          : 'No se pudo actualizar. La última copia guardada no contiene clasificaciones.'
+        : 'No se pudo actualizar. Los datos no están disponibles.');
+    }
+    // El error junto a la procedencia local ya explica el fallback, sin repetir el párrafo.
+    if (table.warning && !table.error) notice(table, table.warning);
+    if (table.incomplete) notice(table, 'Información parcial: hay campos no publicados.');
+    if (!table.data.length && table.origin) notice(table, 'No hay clasificación disponible para esta temporada.');
+  }
+  const hasLocalCopy = tables.some(table => table.origin && table.origin !== 'api');
 
   return (
     <View style={styles.container}>
@@ -223,7 +221,7 @@ export default function ClasificacionScreen({ navigation, route }) {
           <SeasonSelector selectedSeason={season} seasons={seasons ?? []}
             accessibilityLabel="Seleccionar temporada de clasificación" triggerStyle={styles.seasonTrigger}
             visible={selectorVisible} loading={loadingSeasons} error={seasonsError} warning={seasonsWarning}
-            onOpen={openSeasonSelector} onClose={() => setSelectorVisible(false)}
+            onOpen={openSeasonSelector} onClose={closeSeasonSelector}
             onSelect={selectSeason} onRetry={loadSeasons} />
         </View>
         <TouchableOpacity style={styles.compareBtn}
@@ -231,6 +229,29 @@ export default function ClasificacionScreen({ navigation, route }) {
           activeOpacity={0.8}>
           <Ionicons name="git-compare-outline" size={14} color={Colors.textPrimary} style={{ marginRight: 4 }} />
           <Text style={styles.compareBtnText}>Comparar</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View testID="standings-status" style={styles.statusSummary}>
+        {preferenceWarning && <Text accessibilityRole="alert" style={styles.statusText}>{preferenceWarning}</Text>}
+        {snapshot && <>
+          {sameOriginAndDate ? <>
+            <Text style={styles.statusText}>Procedencia: {originLabel(tables[0])}{sameRound ? roundLabel(tables[0]) : ''}</Text>
+            {!sameRound && <Text style={styles.statusText}>Rondas: pilotos {tables[0].round ?? 'no disponible'} · constructores {tables[1].round ?? 'no disponible'}</Text>}
+          </> : tables.every(table => !table.origin)
+            ? <Text style={styles.statusText}>Sin copia local válida para esta temporada.</Text>
+            : tables.map(table => <Text key={table.label} style={styles.statusText}>{table.label}: {originLabel(table)}{roundLabel(table)}</Text>)}
+          {sameStoredDate
+            ? <Text style={styles.statusText}>Guardado local: {storedTables[0].storedText}</Text>
+            : storedTables.map(table => <Text key={table.label} style={styles.statusText}>Guardado local ({table.label}): {table.storedText}</Text>)}
+          {[...notices].map(([message, labels]) => <Text key={message} style={styles.statusText}>{labels.length === tables.length ? '' : `${labels.join(' y ')}: `}{message}</Text>)}
+          {hasLocalCopy && <Text style={styles.statusText}>La copia local no confirma cambios recientes en Jolpica.</Text>}
+        </>}
+        {error && <Text accessibilityRole="alert" style={styles.statusText}>Los datos de clasificación no están disponibles. Inténtalo de nuevo.</Text>}
+        <TouchableOpacity style={styles.refreshButton} onPress={onRefresh} disabled={loading || refreshing || !ready}
+          accessibilityRole="button" accessibilityLabel="Actualizar clasificación"
+          accessibilityState={{ busy: refreshing, disabled: loading || refreshing || !ready }}>
+          <Text style={styles.refreshText}>{refreshing ? 'Actualizando clasificación...' : 'Actualizar clasificación'}</Text>
         </TouchableOpacity>
       </View>
 
@@ -262,10 +283,7 @@ export default function ClasificacionScreen({ navigation, route }) {
       {loading && <LoadingScreen message="Consultando posiciones..." />}
         <ScrollView style={[styles.scrollArea, loading && styles.hidden]}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primaryRed} />}>
-          {error && <Text style={styles.seasonText}>No se pudo consultar la clasificación: {error}</Text>}
           {snapshot && <>
-            {tableStatus('Pilotos', snapshot.drivers)}
-            {tableStatus('Constructores', snapshot.teams)}
             {teamsReadError && (
               <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
                 <Text accessibilityRole="alert" style={styles.seasonText}>No se pudieron leer tus escuderías favoritas guardadas.</Text>
@@ -278,9 +296,6 @@ export default function ClasificacionScreen({ navigation, route }) {
               onDriverPress={driver => navigation.navigate('PerfilPiloto', { driverId: driver.idPiloto, driver })}
               onToggleFavorite={handleToggleFavorite} onToggleTeamFavorite={handleToggleTeamFavorite} />
           </View>
-          <TouchableOpacity style={styles.compareBtn} onPress={onRefresh}>
-            <Text style={styles.compareBtnText}>Reintentar / Actualizar</Text>
-          </TouchableOpacity>
         </ScrollView>
     </View>
   );
@@ -340,6 +355,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  statusSummary: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 },
+  statusText: { color: Colors.textSecondary, fontSize: 11, marginTop: 4, textAlign: 'center' },
+  refreshButton: { paddingVertical: 8, alignItems: 'center', borderRadius: 6 },
+  refreshText: { color: Colors.primaryRed, fontSize: 12, fontWeight: '700' },
   scrollArea: {
     flex: 1,
   },
