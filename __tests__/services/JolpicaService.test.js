@@ -3,6 +3,8 @@ import { getSeasons, getSeasonCalendar, getSeasonHistory, transformRaces, filter
 import { seasonsResponse, bahrain, monza, silverstone, bahrainSchedule, sprintSchedule, winners2024, qualifying2024, raceResponse, okResponse } from '../fixtures/jolpica';
 
 jest.mock('../../src/core/storage/LocalStorageManager', () => ({
+  obtenerEntradaCache: jest.fn(),
+  guardarCacheConfirmada: jest.fn(),
   obtenerCache: jest.fn(),
   guardarCache: jest.fn(),
   obtenerUltimaCopiaCache: jest.fn(),
@@ -13,6 +15,8 @@ const originalFetch = global.fetch;
 beforeEach(() => {
   jest.resetAllMocks();
   global.fetch = jest.fn();
+  LocalStorageManager.obtenerEntradaCache.mockResolvedValue(null);
+  LocalStorageManager.guardarCacheConfirmada.mockImplementation(async () => ({ timestamp: Date.now() }));
   LocalStorageManager.obtenerCache.mockResolvedValue(null);
   LocalStorageManager.obtenerUltimaCopiaCache.mockResolvedValue(null);
   LocalStorageManager.guardarCache.mockResolvedValue(undefined);
@@ -171,7 +175,7 @@ describe('getSeasonCalendar', () => {
       'https://api.jolpi.ca/ergast/f1/2024.json',
       expect.objectContaining({ signal: expect.anything() }),
     );
-    expect(LocalStorageManager.guardarCache).toHaveBeenCalledWith('jolpica_v1_calendar_2024', races);
+    expect(LocalStorageManager.guardarCacheConfirmada).toHaveBeenCalledWith('jolpica_v1_calendar_2024', races, expect.any(Function));
   });
 
   test.each([
@@ -204,33 +208,33 @@ describe('getSeasonCalendar', () => {
 
     await expect(getSeasonCalendar('2024')).rejects.toThrow('Jolpica HTTP 503');
 
-    expect(LocalStorageManager.obtenerUltimaCopiaCache).toHaveBeenCalledWith('jolpica_v1_calendar_2024');
-    expect(LocalStorageManager.guardarCache).not.toHaveBeenCalled();
+    expect(LocalStorageManager.obtenerEntradaCache).toHaveBeenCalledWith('jolpica_v1_calendar_2024');
+    expect(LocalStorageManager.guardarCacheConfirmada).not.toHaveBeenCalled();
   });
 
   test('reutiliza el calendario vigente con una clave diferente a la del Historial', async () => {
-    LocalStorageManager.obtenerCache.mockImplementation(async key => (
-      key === 'jolpica_v1_calendar_2024' ? [bahrainSchedule] : null
+    LocalStorageManager.obtenerEntradaCache.mockImplementation(async key => (
+      key === 'jolpica_v1_calendar_2024' ? { data: [bahrainSchedule], timestamp: Date.now() } : null
     ));
 
     await expect(getSeasonCalendar('2024')).resolves.toEqual({ data: [bahrainSchedule], warning: null });
 
-    expect(LocalStorageManager.obtenerCache).toHaveBeenCalledWith('jolpica_v1_calendar_2024', 3600000);
+    expect(LocalStorageManager.obtenerEntradaCache).toHaveBeenCalledWith('jolpica_v1_calendar_2024');
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
   test('recupera el último calendario del mismo año y avisa si falla la red', async () => {
     global.fetch.mockRejectedValue(new Error('Sin conexión'));
-    LocalStorageManager.obtenerUltimaCopiaCache.mockImplementation(async key => (
-      key === 'jolpica_v1_calendar_2024' ? [bahrainSchedule] : null
+    LocalStorageManager.obtenerEntradaCache.mockImplementation(async key => (
+      key === 'jolpica_v1_calendar_2024' ? { data: [bahrainSchedule], timestamp: Date.now() - 7200000 } : null
     ));
 
     const result = await getSeasonCalendar('2024');
 
     expect(result.data).toEqual([bahrainSchedule]);
     expect(result.warning).toBe('No se pudo actualizar con Jolpica. Mostrando la última copia guardada.');
-    expect(LocalStorageManager.obtenerUltimaCopiaCache).toHaveBeenCalledWith('jolpica_v1_calendar_2024');
-    expect(LocalStorageManager.guardarCache).not.toHaveBeenCalled();
+    expect(LocalStorageManager.obtenerEntradaCache).toHaveBeenCalledWith('jolpica_v1_calendar_2024');
+    expect(LocalStorageManager.guardarCacheConfirmada).not.toHaveBeenCalled();
   });
 
   test('recupera todas las páginas del calendario conservando sus horarios', async () => {
@@ -247,8 +251,8 @@ describe('getSeasonCalendar', () => {
       'https://api.jolpi.ca/ergast/f1/2024.json',
       'https://api.jolpi.ca/ergast/f1/2024.json?offset=1',
     ]);
-    expect(LocalStorageManager.guardarCache).toHaveBeenCalledWith(
-      'jolpica_v1_calendar_2024', [bahrainSchedule, sprintSchedule],
+    expect(LocalStorageManager.guardarCacheConfirmada).toHaveBeenCalledWith(
+      'jolpica_v1_calendar_2024', [bahrainSchedule, sprintSchedule], expect.any(Function),
     );
   });
 
@@ -258,12 +262,12 @@ describe('getSeasonCalendar', () => {
     await expect(getSeasonCalendar('2024')).resolves.toEqual({ data: [], warning: null });
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(LocalStorageManager.guardarCache).toHaveBeenCalledWith('jolpica_v1_calendar_2024', []);
+    expect(LocalStorageManager.guardarCacheConfirmada).toHaveBeenCalledWith('jolpica_v1_calendar_2024', [], expect.any(Function));
   });
 
   test('rechaza un año no válido antes de consultar la red o la caché', async () => {
     await expect(getSeasonCalendar('1949')).rejects.toThrow('Temporada no válida.');
     expect(global.fetch).not.toHaveBeenCalled();
-    expect(LocalStorageManager.obtenerCache).not.toHaveBeenCalled();
+    expect(LocalStorageManager.obtenerEntradaCache).not.toHaveBeenCalled();
   });
 });

@@ -7,6 +7,7 @@ import DetalleGPScreen from '../features/races/screens/DetalleGPScreen';
 import PerfilPilotoScreen from '../features/standings/screens/PerfilPilotoScreen';
 import ComparadorScreen from '../features/standings/screens/ComparadorScreen';
 import ARScreen from '../features/telemetry/screens/ARScreen';
+import BuscarCarreraScreen from '../features/telemetry/screens/BuscarCarreraScreen';
 import FavoritosScreen from '../features/user/screens/FavoritosScreen';
 import PerfilScreen from '../features/user/screens/PerfilScreen';
 import HistorialWebScreen from '../features/home/screens/HistorialWebScreen';
@@ -31,6 +32,7 @@ export default function AppNavigator() {
         <Stack.Screen name="Favoritos" component={FavoritosScreen} />
         <Stack.Screen name="Perfil" component={PerfilScreen} />
         <Stack.Screen name="HistorialWeb" component={HistorialWebScreen} />
+        <Stack.Screen name="BuscarCarrera" component={BuscarCarreraScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

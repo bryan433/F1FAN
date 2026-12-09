@@ -1,10 +1,11 @@
 import LocalStorageManager from '../storage/LocalStorageManager';
+import { combineUtcDateTime } from '../utils/timezone';
 
 const BASE_URL = 'https://api.jolpi.ca/ergast/f1';
 const SEASONS_CACHE_KEY = 'jolpica_v1_seasons';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-async function fetchCollection(path, tableName, collectionName, extractPage) {
+async function fetchCollection(path, tableName, collectionName, extractPage, strict = false) {
   const items = [];
   let offset = 0;
 
@@ -16,7 +17,7 @@ async function fetchCollection(path, tableName, collectionName, extractPage) {
     const timeout = setTimeout(() => controller.abort(), 10000);
     let payload;
     try {
-      const response = await fetch(`${BASE_URL}${pagePath}`, { signal: controller.signal });
+      const response = await fetch(`${BASE_URL}${pagePath}`, { signal: controller.signal, ...(strict ? { cache: 'no-store' } : {}) });
       if (!response.ok) throw new Error(`Jolpica HTTP ${response.status}`);
       payload = await response.json();
     } finally {
@@ -29,6 +30,9 @@ async function fetchCollection(path, tableName, collectionName, extractPage) {
     items.push(...page);
     offset += page.length;
     const total = Number(payload.MRData.total ?? offset);
+    if (strict && (!/^\d+$/.test(String(payload.MRData.total)) || !Number.isSafeInteger(total) || offset > total)) {
+      throw new Error('Respuesta incompleta de Jolpica.');
+    }
     if (!Number.isFinite(total) || total < 0) throw new Error('Paginación de Jolpica no válida.');
     if (offset >= total) return items;
     if (page.length === 0) throw new Error('Respuesta incompleta de Jolpica.');
@@ -57,42 +61,120 @@ async function loadWithCache(key, maxAgeMs, loader, includeOrigin = false) {
   }
 }
 
-// Separadas de las copias antiguas de OpenF1 y de los datos del Historial.
+// Conserva las claves v2 existentes; pilotos y constructores tienen copias independientes.
+const STANDINGS_TTL = 3600000;
 const standingsRequests = new Map();
 
-function getSeasonStandings(year, kind) {
-  if (!/^\d{4}$/.test(String(year)) || Number(year) < 1950) {
-    return Promise.reject(new Error('Temporada no válida.'));
+function standingsKey(year, kind) {
+  if (!/^\d{4}$/.test(String(year)) || Number(year) < 1950) throw new Error('Temporada no válida.');
+  return `jolpica_v2_${kind}_standings_${year}`;
+}
+
+function validateStandings(data, year, kind) {
+  if (!Array.isArray(data)) throw new Error('Clasificación de Jolpica no válida.');
+  const ids = new Set();
+  const text = value => value == null || typeof value === 'string';
+  const object = value => value && typeof value === 'object' && !Array.isArray(value);
+  let round;
+  for (const entry of data) {
+    const participant = kind === 'driver' ? entry?.Driver : entry?.Constructor;
+    const id = kind === 'driver' ? participant?.driverId : participant?.constructorId;
+    if (!object(entry) || String(entry.season) !== String(year) || !object(participant)
+        || typeof id !== 'string' || !id.trim() || ids.has(id)
+        || (entry.round != null && !/^\d+$/.test(String(entry.round)))) {
+      throw new Error('Identidad de clasificación no válida.');
+    }
+    if (ids.size && round !== entry.round) throw new Error('Rondas de clasificación incompatibles.');
+    round = entry.round;
+    for (const field of ['position', 'points', 'wins']) {
+      const value = entry[field];
+      if (value != null && (typeof value !== 'string' && typeof value !== 'number'
+          || String(value).trim() && (!Number.isFinite(Number(value)) || Number(value) < 0))) {
+        throw new Error('Cifras de clasificación no válidas.');
+      }
+    }
+    if (!text(entry.positionText) || !['givenName', 'familyName', 'code', 'nationality', 'permanentNumber', 'name']
+      .every(field => text(participant[field]))) throw new Error('Participante de clasificación no válido.');
+    if (kind === 'driver' && entry.Constructors != null && (!Array.isArray(entry.Constructors)
+      || entry.Constructors.some(team => !object(team) || !text(team.constructorId) || !text(team.name)))) {
+      throw new Error('Constructores de clasificación no válidos.');
+    }
+    ids.add(id);
   }
-  const key = `jolpica_v2_${kind}_standings_${year}`;
-  if (standingsRequests.has(key)) return standingsRequests.get(key);
-  const collection = kind === 'driver' ? 'DriverStandings' : 'ConstructorStandings';
-  const request = loadWithCache(key, 3600000, async () => ({
-    data: await fetchCollection(`/${year}/${kind}standings.json?limit=100`, 'StandingsTable', 'StandingsLists', lists => {
-      if (!Array.isArray(lists)) throw new Error('Clasificación de Jolpica no válida.');
-      return lists.flatMap(list => {
-        if (String(list.season) !== String(year) || !Array.isArray(list[collection])) {
-          throw new Error('La clasificación no corresponde a la temporada solicitada.');
-        }
-        return list[collection].map(entry => {
-          const id = kind === 'driver' ? entry.Driver?.driverId : entry.Constructor?.constructorId;
-          if (!id) throw new Error('Clasificación sin identidad de participante.');
-          return { ...entry, season: String(list.season), round: list.round ?? null };
-        });
-      });
-    }),
-    warning: null,
-  }), true).finally(() => standingsRequests.delete(key));
+}
+
+function standingsSnapshot(record, origin, kind, extra = {}) {
+  return {
+    data: record.data, origin, storedAt: record.timestamp,
+    stale: Date.now() - record.timestamp > STANDINGS_TTL, persisted: true,
+    incomplete: record.data.some(entry => ['position', 'points', 'wins'].some(field => entry[field] == null || String(entry[field]).trim() === '')
+      || (kind === 'driver' ? !entry.Driver.familyName || !entry.Constructors?.length : !entry.Constructor.name)),
+    warning: null, error: null, ...extra,
+  };
+}
+
+async function cachedStandings(year, kind) {
+  const record = await LocalStorageManager.obtenerEntradaCache(standingsKey(year, kind));
+  if (!record) return null;
+  try { validateStandings(record.data, year, kind); } catch { return null; }
+  return standingsSnapshot(record, Date.now() - record.timestamp > STANDINGS_TTL ? 'stale-cache' : 'cache', kind);
+}
+
+/** Solo lectura local: cualquiera de las tablas válidas acredita el año guardado. */
+export async function getCachedSeasonStandings(year) {
+  const [drivers, teams] = await Promise.all([cachedStandings(year, 'driver'), cachedStandings(year, 'constructor')]);
+  return drivers || teams ? { drivers, teams } : null;
+}
+
+function getSeasonStandings(year, kind, { forceRefresh = false } = {}) {
+  let key;
+  try { key = standingsKey(year, kind); } catch (error) { return Promise.reject(error); }
+  const pending = standingsRequests.get(key);
+  if (pending && (!forceRefresh || pending.forceRefresh)) return pending.promise;
+  const request = { forceRefresh };
   standingsRequests.set(key, request);
-  return request;
+  const isCurrent = () => standingsRequests.get(key) === request;
+  request.promise = (async () => {
+    const cached = await cachedStandings(year, kind);
+    if (cached && !cached.stale && !forceRefresh) return cached;
+    let data;
+    try {
+      const collection = kind === 'driver' ? 'DriverStandings' : 'ConstructorStandings';
+      data = await fetchCollection(`/${year}/${kind}standings.json?limit=100`, 'StandingsTable', 'StandingsLists', lists => {
+        if (!Array.isArray(lists)) throw new Error('Clasificación de Jolpica no válida.');
+        return lists.flatMap(list => {
+          if (String(list?.season) !== String(year) || !Array.isArray(list?.[collection])) {
+            throw new Error('La clasificación no corresponde a la temporada solicitada.');
+          }
+          return list[collection].map(entry => ({ ...entry, season: String(list.season), round: list.round ?? null }));
+        });
+      }, true);
+      validateStandings(data, year, kind);
+    } catch (error) {
+      const backup = await cachedStandings(year, kind);
+      if (backup) return { ...backup,
+        warning: 'No se pudo actualizar con Jolpica. Mostrando la última copia guardada.', error: error.message,
+      };
+      error.code = 'STANDINGS_UNAVAILABLE';
+      throw error;
+    }
+    let saved = null;
+    let warning = null;
+    try { saved = await LocalStorageManager.guardarCacheConfirmada(key, data, isCurrent); }
+    catch { warning = 'No se pudo guardar esta respuesta para consultarla sin conexión.'; }
+    return standingsSnapshot({ data, timestamp: saved?.timestamp ?? Date.now() }, 'api', kind, {
+      storedAt: saved?.timestamp ?? null, stale: false, persisted: Boolean(saved), warning,
+    });
+  })().finally(() => { if (isCurrent()) standingsRequests.delete(key); });
+  return request.promise;
 }
 
-export function getSeasonDriverStandings(year) {
-  return getSeasonStandings(year, 'driver');
+export function getSeasonDriverStandings(year, options) {
+  return getSeasonStandings(year, 'driver', options);
 }
 
-export function getSeasonConstructorStandings(year) {
-  return getSeasonStandings(year, 'constructor');
+export function getSeasonConstructorStandings(year, options) {
+  return getSeasonStandings(year, 'constructor', options);
 }
 
 function driverName(driver) {
@@ -137,19 +219,99 @@ export function getSeasons() {
   });
 }
 
-/**
- * Devuelve { data, warning } con las carreras originales de Jolpica.
- * Conserva los campos UTC y las sesiones opcionales sin completar datos ausentes.
- * La caché de calendario es independiente del formato transformado del Historial.
- */
-export function getSeasonCalendar(year) {
-  if (!/^\d{4}$/.test(String(year)) || Number(year) < 1950) {
-    return Promise.reject(new Error('Temporada no válida.'));
+// El calendario comparte su clave v1 con los consumidores existentes.
+const CALENDAR_TTL = 3600000;
+const calendarRequests = new Map();
+
+function calendarKey(year) {
+  if (!/^\d{4}$/.test(String(year)) || Number(year) < 1950) throw new Error('Temporada no válida.');
+  return `jolpica_v1_calendar_${year}`;
+}
+
+function validateCalendar(data, year) {
+  if (!Array.isArray(data)) throw new Error('Calendario no válido.');
+  const rounds = new Set();
+  for (const race of data) {
+    const round = Number(race?.round);
+    if (!race || String(race.season) !== String(year) || !/^\d+$/.test(String(race.round))
+      || !Number.isSafeInteger(round) || round < 1 || rounds.has(round)) {
+      throw new Error('Identidad de Gran Premio no válida en el calendario de Jolpica.');
+    }
+    const object = value => value == null || (typeof value === 'object' && !Array.isArray(value));
+    const text = value => value == null || typeof value === 'string';
+    if (!text(race.raceName) || !object(race.Circuit) || !text(race.Circuit?.circuitName)
+      || !object(race.Circuit?.Location) || !text(race.Circuit?.Location?.country)
+      || !text(race.Circuit?.Location?.locality)) throw new Error('Datos de calendario no válidos.');
+    for (const session of [race, race.FirstPractice, race.SecondPractice, race.ThirdPractice,
+      race.Qualifying, race.Sprint, race.SprintQualifying, race.SprintShootout]) {
+      if (!object(session) || !text(session?.date) || !text(session?.time)) throw new Error('Horario de calendario no válido.');
+    }
+    rounds.add(round);
   }
-  return loadWithCache(`jolpica_v1_calendar_${year}`, 60 * 60 * 1000, async () => ({
-    data: await fetchCollection(`/${year}.json`, 'RaceTable', 'Races'),
-    warning: null,
-  }));
+}
+
+function calendarSnapshot(record, origin, extra = {}) {
+  return {
+    data: record.data, origin, storedAt: record.timestamp,
+    stale: Date.now() - record.timestamp > CALENDAR_TTL, persisted: true,
+    incomplete: record.data.some(race => !race.raceName || !race.Circuit?.circuitName
+      || !combineUtcDateTime(race.date, race.time)),
+    warning: null, error: null, ...extra,
+  };
+}
+
+/** Lee únicamente la copia pública del año indicado. No consulta la red. */
+export async function getCachedSeasonCalendar(year) {
+  const record = await LocalStorageManager.obtenerEntradaCache(calendarKey(year));
+  if (!record) return null;
+  try { validateCalendar(record.data, year); } catch { return null; }
+  return calendarSnapshot(record, Date.now() - record.timestamp > CALENDAR_TTL ? 'stale-cache' : 'cache');
+}
+
+/** Metadatos por respuesta; TTL no equivale a actualidad oficial ni a conexión. */
+export function getSeasonCalendarSnapshot(year, { forceRefresh = false } = {}) {
+  let key;
+  try { key = calendarKey(year); } catch (error) { return Promise.reject(error); }
+  const pending = calendarRequests.get(key);
+  if (pending && (!forceRefresh || pending.forceRefresh)) return pending.promise;
+  const request = { forceRefresh };
+  calendarRequests.set(key, request);
+  const isCurrent = () => calendarRequests.get(key) === request;
+  request.promise = (async () => {
+    const cached = await getCachedSeasonCalendar(year);
+    if (cached && !cached.stale && !forceRefresh) return cached;
+    let data;
+    try {
+      data = await fetchCollection(`/${year}.json`, 'RaceTable', 'Races', undefined, true);
+      validateCalendar(data, year);
+    } catch (error) {
+      const backup = await getCachedSeasonCalendar(year);
+      if (backup) return { ...backup,
+        warning: 'No se pudo actualizar con Jolpica. Mostrando la última copia guardada.',
+        error: error.message,
+      };
+      error.code = 'CALENDAR_UNAVAILABLE';
+      throw error;
+    }
+    let saved = null;
+    let warning = null;
+    // La validación/paginación completa precede al guardado. Nunca borra el respaldo.
+    try {
+      saved = await LocalStorageManager.guardarCacheConfirmada(key, data, isCurrent);
+    } catch {
+      warning = 'No se pudo guardar esta respuesta para consultarla sin conexión.';
+    }
+    return calendarSnapshot({ data, timestamp: saved?.timestamp ?? Date.now() }, 'api', {
+      storedAt: saved?.timestamp ?? null, stale: false, persisted: Boolean(saved), warning,
+    });
+  })().finally(() => { if (isCurrent()) calendarRequests.delete(key); });
+  return request.promise;
+}
+
+/** Conserva el formato público anterior para Inicio y otros consumidores. */
+export function getSeasonCalendar(year) {
+  // El aviso de escritura es propio del nuevo contrato; no implica desconexión en Inicio.
+  return getSeasonCalendarSnapshot(year).then(({ data, warning, origin }) => ({ data, warning: origin === 'api' ? null : warning }));
 }
 
 export function getSeasonHistory(year) {

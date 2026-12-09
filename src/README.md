@@ -10,11 +10,19 @@ El código fuente de **F1FAN** se encuentra estructurado bajo un enfoque **Modul
 src/
 ├── core/                               # Núcleo compartido del sistema
 │   ├── components/                     # Componentes UI transversales
+│   │   ├── BottomSheet.js              # Hoja modal deslizable con gestos y física de resorte
+│   │   ├── ErrorBoundary.js            # Capturador global de errores de renderizado
 │   │   ├── Header.js                   # Cabecera de usuario con avatar y saludo
 │   │   ├── LoadingScreen.js            # Spinner de carga reactivo
 │   │   ├── OfflineBanner.js            # Banner indicador de modo sin conexión
-│   │   ├── ErrorBoundary.js            # Capturador global de errores de renderizado
+│   │   ├── PressableScale.js           # Botón táctil con respuesta inmediata y escala
+│   │   ├── SeasonSelector.js           # Selector modal de temporadas
+│   │   ├── SegmentedControl.js         # Control segmentado animado
 │   │   └── index.js                    # Barrel export de componentes core
+│   ├── hooks/                          # Hooks reutilizables compartidos
+│   │   ├── useReduceMotion.js          # Preferencia de accesibilidad "Reducir movimiento"
+│   │   ├── useSeasonSelection.js       # Estado y persistencia de temporada seleccionada
+│   │   └── index.js                    # Barrel export de hooks
 │   ├── models/                         # Entidades del dominio F1
 │   │   ├── Circuito.js                 # Modelo de circuito y trazado
 │   │   ├── Escuderia.js                # Modelo de equipo / constructor
@@ -26,20 +34,23 @@ src/
 │   ├── services/                       # Acceso a datos, APIs y Supabase
 │   │   ├── F1DataService.js            # Fachada orquestadora con caché y resiliencia
 │   │   ├── OpenF1Client.js             # Cliente HTTP con rate-limiting para OpenF1
+│   │   ├── OpenF1TrackService.js       # Búsqueda de GPs OpenF1 y obtención de trazado real
 │   │   ├── JolpicaService.js           # Servicio para calendario, temporadas e historial
 │   │   ├── JolpicaCalendarAdapter.js   # Normalizador de fechas UTC a hora de Santiago
-│   │   ├── SupabaseClient.js           # Cliente cliente PostgreSQL Supabase Cloud
+│   │   ├── SupabaseClient.js           # Cliente PostgreSQL Supabase Cloud
 │   │   ├── AuthService.js              # Gestión de sesiones y sincronización de nube
 │   │   └── index.js                    # Barrel export de servicios
 │   ├── storage/                        # Persistencia local reactiva
-│   │   ├── LocalStorageManager.js      # AsyncStorage: caché, favoritos, carreras vistas y notas
+│   │   ├── LocalStorageManager.js      # AsyncStorage: caché, favoritos, carreras vistas y temporadas
 │   │   └── index.js                    # Barrel export de storage
 │   ├── theme/                          # Sistema de diseño
 │   │   ├── colors.js                   # Paleta oficial F1 en modo oscuro profundo
 │   │   └── index.js                    # Barrel export de tema
 │   ├── utils/                          # Utilidades puras
 │   │   ├── favorites.js                # Resolución de favoritos y migraciones
+│   │   ├── motion.js                   # Utilidades de física y resortes para Animated
 │   │   ├── timezone.js                 # Cálculos precisos para America/Santiago
+│   │   ├── trackGeometry.js            # Normalización y muestreo 2D de coordenadas de circuitos
 │   │   └── index.js                    # Barrel export de utils
 │   └── index.js                        # Export general de todo el core
 │
@@ -74,10 +85,11 @@ src/
 │   ├── telemetry/                      # Módulo de Telemetría en Vivo y RA
 │   │   ├── components/
 │   │   │   ├── TelemetryWidget.js      # Tacómetro, velocímetro, marchas y pedales
-│   │   │   └── TrackMap.js             # Mapa vectorial interactivo del circuito
+│   │   │   └── TrackMap.js             # Mapa vectorial interactivo y trazado real OpenF1
 │   │   ├── screens/
 │   │   │   ├── LiveScreen.js           # Pantalla de carrera en vivo (timing, mapa, radio)
-│   │   │   └── ARScreen.js             # Experiencia de Realidad Aumentada 3D del circuito
+│   │   │   ├── ARScreen.js             # Experiencia de Realidad Aumentada 3D del circuito
+│   │   │   └── BuscarCarreraScreen.js  # Buscador OpenF1 por temporada para trazado real AR
 │   │   └── index.js
 │   │
 │   ├── user/                           # Módulo de Aficionado y Preferencias

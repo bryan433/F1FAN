@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, ActivityIndicator } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
 import { filterHistoricalRaces, getSeasons, getSeasonHistory } from '../../../core/services/JolpicaService';
+import LocalStorageManager from '../../../core/storage/LocalStorageManager';
 
 export default function HistorialWebScreen({ navigation }) {
   const [seasons, setSeasons] = useState([]);
@@ -18,17 +19,38 @@ export default function HistorialWebScreen({ navigation }) {
   const [racesWarning, setRacesWarning] = useState(null);
   const [seasonsAttempt, setSeasonsAttempt] = useState(0);
   const [racesAttempt, setRacesAttempt] = useState(0);
+  const [preferenceWarning, setPreferenceWarning] = useState(null);
+  const savedSeasonRead = useRef(null);
+  const mounted = useRef(false);
+  const saveRequest = useRef(0);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; saveRequest.current += 1; };
+  }, []);
 
   useEffect(() => {
     let active = true;
     setLoadingSeasons(true);
     setSeasonsError(null);
-    getSeasons()
-      .then(({ data, warning }) => {
+    // Una lectura por montaje; reintentar Jolpica no vuelve a leer preferencias.
+    if (!savedSeasonRead.current) {
+      savedSeasonRead.current = LocalStorageManager.obtenerTemporadaSeleccionada('historico')
+        .then(year => ({ year, warning: null }), () => ({
+          year: null,
+          warning: 'No se pudo leer la temporada guardada. Se muestra la más reciente publicada.',
+        }));
+    }
+    // Esperar ambas evita consultar primero el año predeterminado y después el guardado.
+    Promise.all([getSeasons(), savedSeasonRead.current])
+      .then(([{ data, warning }, saved]) => {
         if (!active) return;
         setSeasons(data);
         setSeasonsWarning(warning);
-        setSelectedSeason(previous => data.includes(previous) ? previous : data[0] || null);
+        if (saveRequest.current === 0) setPreferenceWarning(saved.warning);
+        // Una selección manual todavía disponible prevalece al reintentar la lista.
+        setSelectedSeason(previous => data.includes(previous) ? previous
+          : data.includes(saved.year) ? saved.year : data[0] || null);
       })
       .catch(() => {
         if (active) setSeasonsError('No se pudieron cargar las temporadas de Jolpica.');
@@ -63,7 +85,16 @@ export default function HistorialWebScreen({ navigation }) {
   }, [selectedSeason, racesAttempt]);
 
   const selectSeason = year => {
+    if (!seasons.includes(year)) return;
     setSelectorVisible(false);
+    setPreferenceWarning(null);
+    const currentSave = ++saveRequest.current;
+    // También guarda una elección explícita del año ya visible, sin recargar carreras.
+    LocalStorageManager.guardarTemporadaSeleccionada('historico', year).catch(() => {
+      if (mounted.current && saveRequest.current === currentSave) {
+        setPreferenceWarning('No se pudo guardar la temporada. La selección se conserva solo durante esta sesión.');
+      }
+    });
     if (year === selectedSeason) return;
     setRaces([]);
     setRacesError(null);
@@ -177,6 +208,11 @@ export default function HistorialWebScreen({ navigation }) {
             <Text style={styles.emptyText}>
               {loadingSeasons ? 'Cargando temporadas...' : `Cargando carreras de ${selectedSeason}...`}
             </Text>
+          </View>
+        )}
+        {preferenceWarning && (
+          <View style={styles.emptyState}>
+            <Text accessibilityRole="alert" style={styles.emptyText}>{preferenceWarning}</Text>
           </View>
         )}
         {(seasonsError || racesError) && (

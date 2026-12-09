@@ -4,13 +4,22 @@ import { Colors } from '../../../core/theme/colors';
 import Header from '../../../core/components/Header';
 import StandingsTable from '../components/StandingsTable';
 import LoadingScreen from '../../../core/components/LoadingScreen';
+import SeasonSelector from '../../../core/components/SeasonSelector';
+import useSeasonSelection from '../../../core/hooks/useSeasonSelection';
 import F1DataService from '../../../core/services/F1DataService';
 import LocalStorageManager from '../../../core/storage/LocalStorageManager';
 import { Ionicons } from '@expo/vector-icons';
 import { resolveDriverFavorites } from '../../../core/utils/favorites';
+import { getChileDateTimeParts } from '../../../core/utils/timezone';
 
 export default function ClasificacionScreen({ navigation, route }) {
-  const season = route?.params?.season;
+  const routeYear = String(route?.params?.season ?? '').trim();
+  const routeSeason = /^\d{4}$/.test(routeYear) && Number(routeYear) >= 1950 ? routeYear : null;
+  const {
+    selectedSeason: season, ready, preferenceWarning, seasons, selectorVisible,
+    loadingSeasons, seasonsError, seasonsWarning, loadSeasons,
+    openSeasonSelector, closeSeasonSelector, chooseSeason,
+  } = useSeasonSelection('clasificacion', routeSeason);
   const [snapshot, setSnapshot] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -37,11 +46,18 @@ export default function ClasificacionScreen({ navigation, route }) {
     }
   }, []);
 
-  const loadStandings = useCallback(() => {
+  const loadStandings = useCallback((options = {}) => {
+    if (!ready) return Promise.resolve();
     // El primer evento focus puede coincidir con el montaje.
-    if (inFlight.current && inFlight.current.season === season) return inFlight.current.promise;
-    const promise = F1DataService.getChampionshipStandings(season)
+    const forceRefresh = options.forceRefresh === true;
+    if (inFlight.current && inFlight.current.season === season
+        && (!forceRefresh || inFlight.current.forceRefresh)) return inFlight.current.promise;
+    const query = forceRefresh
+      ? F1DataService.getChampionshipStandings(season, { forceRefresh: true })
+      : F1DataService.getChampionshipStandings(season);
+    const promise = query
       .then(async result => {
+        if (!mounted.current || inFlight.current?.promise !== promise) return;
         await loadPreferences();
         if (mounted.current && inFlight.current?.promise === promise) {
           setSnapshot(result);
@@ -55,26 +71,51 @@ export default function ClasificacionScreen({ navigation, route }) {
       }).finally(() => {
         if (inFlight.current?.promise === promise) {
           inFlight.current = null;
-          if (mounted.current) setLoading(false);
+          if (mounted.current) {
+            setLoading(false);
+            setRefreshing(false);
+          }
         }
       });
-    inFlight.current = { season, promise };
+    inFlight.current = { season, promise, forceRefresh };
     return promise;
-  }, [season, loadPreferences]);
+  }, [season, ready, loadPreferences]);
 
   useEffect(() => {
     mounted.current = true;
+    const unsubscribe = LocalStorageManager.suscribirFavoritos(loadPreferences);
+    return () => {
+      mounted.current = false;
+      inFlight.current = null;
+      preferenceRequest.current += 1;
+      unsubscribe();
+    };
+  }, [loadPreferences]);
+
+  useEffect(() => {
     setLoading(true);
+    setSnapshot(null);
+    setError(null);
+    setRefreshing(false);
     loadStandings();
     const unsubscribe = navigation.addListener('focus', loadStandings);
-    const unsubscribePreferences = LocalStorageManager.suscribirFavoritos(loadPreferences);
-    return () => { mounted.current = false; unsubscribe(); unsubscribePreferences(); };
-  }, [navigation, loadStandings, loadPreferences]);
+    return () => { inFlight.current = null; unsubscribe(); };
+  }, [navigation, loadStandings]);
 
-  const onRefresh = async () => {
+  const selectSeason = year => {
+    chooseSeason(year);
+    if (year === season) return;
+    // Invalida la consulta anterior antes del efecto del nuevo año.
+    inFlight.current = null;
+    setSnapshot(null);
+    setError(null);
+    setLoading(true);
+    setRefreshing(false);
+  };
+
+  const onRefresh = () => {
     setRefreshing(true);
-    await loadStandings();
-    if (mounted.current) setRefreshing(false);
+    return loadStandings({ forceRefresh: true });
   };
 
   const handleToggleFavorite = async driver => {
@@ -130,32 +171,87 @@ export default function ClasificacionScreen({ navigation, route }) {
       })
     : teams;
 
-  const tableStatus = (label, table) => {
-    const origin = table.origin === 'api' ? 'API' : table.origin === 'cache' ? 'caché local' : 'última copia guardada';
-    return (
-      <View key={label} style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
-        {table.origin && <Text style={styles.seasonText}>{label} · Jolpica · {origin} · ronda {table.round ?? 'no disponible'}</Text>}
-        {table.warning && <Text style={styles.seasonText}>{label}: {table.warning}</Text>}
-        {table.error && <Text style={styles.seasonText}>{label}: No se pudo actualizar ({table.error}).</Text>}
-        {!table.data.length && <Text style={styles.seasonText}>{label}: No hay clasificación disponible para esta temporada.</Text>}
-      </View>
-    );
+  // Presentación únicamente: no altera las copias, los errores ni las consultas.
+  const tables = (snapshot ? [
+    { label: 'Pilotos', ...snapshot.drivers },
+    { label: 'Constructores', ...snapshot.teams },
+  ] : []).map(table => {
+    const stored = table.storedAt ? getChileDateTimeParts(table.storedAt) : null;
+    return { ...table, storedText: stored ? `${stored.fechaChile} ${stored.horaChile} (Santiago)` : null };
+  });
+  const originLabel = table => table.origin === 'api' ? 'API Jolpica'
+    : table.origin ? table.stale ? 'copia local vencida' : 'copia local vigente' : 'sin copia local válida';
+  const sameOriginAndDate = tables.length === 2 && tables[0].origin
+    && originLabel(tables[0]) === originLabel(tables[1]) && tables[0].storedText === tables[1].storedText;
+  const sameRound = tables.length === 2 && tables[0].round === tables[1].round;
+  const roundLabel = table => table.round == null ? '' : ` · ronda ${table.round}`;
+  const storedTables = tables.filter(table => table.storedText);
+  // La fecha visible tiene precisión de minutos, como en Calendario.
+  const sameStoredDate = storedTables.length === 2 && storedTables[0].storedText === storedTables[1].storedText;
+  // Agrupa solo mensajes idénticos; un fallo parcial conserva su identificación.
+  const notices = new Map();
+  const notice = (table, message) => {
+    if (!message) return;
+    if (!notices.has(message)) notices.set(message, []);
+    notices.get(message).push(table.label);
   };
+  for (const table of tables) {
+    if (table.error) {
+      // El servicio conserva table.error para depuración; no se expone su texto.
+      const hasBackup = table.persisted && ['cache', 'stale-cache'].includes(table.origin);
+      notice(table, hasBackup
+        ? table.data.length
+          ? 'No se pudo actualizar. Se muestran los últimos datos guardados.'
+          : 'No se pudo actualizar. La última copia guardada no contiene clasificaciones.'
+        : 'No se pudo actualizar. Los datos no están disponibles.');
+    }
+    // El error junto a la procedencia local ya explica el fallback, sin repetir el párrafo.
+    if (table.warning && !table.error) notice(table, table.warning);
+    if (table.incomplete) notice(table, 'Información parcial: hay campos no publicados.');
+    if (!table.data.length && table.origin) notice(table, 'No hay clasificación disponible para esta temporada.');
+  }
+  const hasLocalCopy = tables.some(table => table.origin && table.origin !== 'api');
 
   return (
     <View style={styles.container}>
-      <Header subtitle={`CAMPEONATO MUNDIAL ${snapshot?.season ?? season ?? 'ACTUAL'}`}
+      <Header subtitle={`CAMPEONATO MUNDIAL ${season ?? 'ACTUAL'}`}
         title="Clasificación" onProfilePress={() => navigation.navigate('Perfil')} />
       <View style={styles.subHeader}>
-        <View style={styles.seasonBadge}>
-          <Ionicons name="trophy-outline" size={14} color={Colors.accentYellow} style={{ marginRight: 6 }} />
-          <Text style={styles.seasonText}>Temporada {snapshot?.season ?? season ?? 'actual'}</Text>
+        <View style={styles.seasonControl}>
+          <SeasonSelector selectedSeason={season} seasons={seasons ?? []}
+            accessibilityLabel="Seleccionar temporada de clasificación" triggerStyle={styles.seasonTrigger}
+            visible={selectorVisible} loading={loadingSeasons} error={seasonsError} warning={seasonsWarning}
+            onOpen={openSeasonSelector} onClose={closeSeasonSelector}
+            onSelect={selectSeason} onRetry={loadSeasons} />
         </View>
         <TouchableOpacity style={styles.compareBtn}
-          onPress={() => navigation.navigate('Comparador', { season: snapshot?.season ?? season })}
+          onPress={() => navigation.navigate('Comparador', { season })}
           activeOpacity={0.8}>
           <Ionicons name="git-compare-outline" size={14} color={Colors.textPrimary} style={{ marginRight: 4 }} />
           <Text style={styles.compareBtnText}>Comparar</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View testID="standings-status" style={styles.statusSummary}>
+        {preferenceWarning && <Text accessibilityRole="alert" style={styles.statusText}>{preferenceWarning}</Text>}
+        {snapshot && <>
+          {sameOriginAndDate ? <>
+            <Text style={styles.statusText}>Procedencia: {originLabel(tables[0])}{sameRound ? roundLabel(tables[0]) : ''}</Text>
+            {!sameRound && <Text style={styles.statusText}>Rondas: pilotos {tables[0].round ?? 'no disponible'} · constructores {tables[1].round ?? 'no disponible'}</Text>}
+          </> : tables.every(table => !table.origin)
+            ? <Text style={styles.statusText}>Sin copia local válida para esta temporada.</Text>
+            : tables.map(table => <Text key={table.label} style={styles.statusText}>{table.label}: {originLabel(table)}{roundLabel(table)}</Text>)}
+          {sameStoredDate
+            ? <Text style={styles.statusText}>Guardado local: {storedTables[0].storedText}</Text>
+            : storedTables.map(table => <Text key={table.label} style={styles.statusText}>Guardado local ({table.label}): {table.storedText}</Text>)}
+          {[...notices].map(([message, labels]) => <Text key={message} style={styles.statusText}>{labels.length === tables.length ? '' : `${labels.join(' y ')}: `}{message}</Text>)}
+          {hasLocalCopy && <Text style={styles.statusText}>La copia local no confirma cambios recientes en Jolpica.</Text>}
+        </>}
+        {error && <Text accessibilityRole="alert" style={styles.statusText}>Los datos de clasificación no están disponibles. Inténtalo de nuevo.</Text>}
+        <TouchableOpacity style={styles.refreshButton} onPress={onRefresh} disabled={loading || refreshing || !ready}
+          accessibilityRole="button" accessibilityLabel="Actualizar clasificación"
+          accessibilityState={{ busy: refreshing, disabled: loading || refreshing || !ready }}>
+          <Text style={styles.refreshText}>{refreshing ? 'Actualizando clasificación...' : 'Actualizar clasificación'}</Text>
         </TouchableOpacity>
       </View>
 
@@ -184,27 +280,23 @@ export default function ClasificacionScreen({ navigation, route }) {
         )}
       </View>
 
-      {loading ? <LoadingScreen message="Consultando posiciones..." /> : (
-        <ScrollView style={styles.scrollArea}
+      {loading && <LoadingScreen message="Consultando posiciones..." />}
+        <ScrollView style={[styles.scrollArea, loading && styles.hidden]}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primaryRed} />}>
-          {error && <Text style={styles.seasonText}>No se pudo consultar la clasificación: {error}</Text>}
           {snapshot && <>
-            {tableStatus('Pilotos', snapshot.drivers)}
-            {tableStatus('Constructores', snapshot.teams)}
             {teamsReadError && (
               <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
                 <Text accessibilityRole="alert" style={styles.seasonText}>No se pudieron leer tus escuderías favoritas guardadas.</Text>
               </View>
             )}
+          </>}
+          {/* Permanece montada para conservar la pestaña al cambiar de temporada. */}
+          <View style={!snapshot && styles.hidden}>
             <StandingsTable drivers={filteredDrivers} teams={filteredTeams}
               onDriverPress={driver => navigation.navigate('PerfilPiloto', { driverId: driver.idPiloto, driver })}
               onToggleFavorite={handleToggleFavorite} onToggleTeamFavorite={handleToggleTeamFavorite} />
-          </>}
-          <TouchableOpacity style={styles.compareBtn} onPress={onRefresh}>
-            <Text style={styles.compareBtnText}>Reintentar / Actualizar</Text>
-          </TouchableOpacity>
+          </View>
         </ScrollView>
-      )}
     </View>
   );
 }
@@ -220,7 +312,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingTop: 10,
-    paddingBottom: 6,
+    paddingBottom: 10,
   },
   searchBarContainer: {
     flexDirection: 'row',
@@ -240,14 +332,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     paddingVertical: 0,
   },
-  seasonBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.backgroundCardElevated,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-  },
+  seasonControl: { flex: 1, marginRight: 12 },
+  seasonTrigger: { marginHorizontal: 0, marginTop: 0 },
+  hidden: { display: 'none' },
   seasonText: {
     color: Colors.textSecondary,
     fontSize: 12,
@@ -268,8 +355,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  statusSummary: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 },
+  statusText: { color: Colors.textSecondary, fontSize: 11, marginTop: 4, textAlign: 'center' },
+  refreshButton: { paddingVertical: 8, alignItems: 'center', borderRadius: 6 },
+  refreshText: { color: Colors.primaryRed, fontSize: 12, fontWeight: '700' },
   scrollArea: {
     flex: 1,
   },
 });
-

@@ -56,6 +56,25 @@ const AJUSTES_PREDETERMINADOS = {
   unidades: 'km/h', // 'km/h' o 'mph'
   horaChilenaActivada: true,
 };
+const SEASON_KEYS = {
+  calendario: '@f1fan_calendar_season',
+  clasificacion: '@f1fan_standings_season',
+  historico: '@f1fan_history_season',
+};
+const seasonWrites = new Map();
+const cacheWrites = new Map();
+
+function seasonKey(scope) {
+  if (!Object.prototype.hasOwnProperty.call(SEASON_KEYS, scope)) throw new Error('Pantalla de temporada no válida.');
+  return SEASON_KEYS[scope];
+}
+
+function validSeason(value) {
+  if (!['string', 'number'].includes(typeof value)) return null;
+  const year = String(value).trim();
+  return /^\d{4}$/.test(year) && Number(year) >= 1950 ? year : null;
+}
+
 const ALERTAS_PREDETERMINADAS = { boxes: true, radio: true, safetyCar: true };
 
 // Serializa cambios de preferencias para no perder una selección al pulsar rápido.
@@ -85,6 +104,53 @@ class LocalStorageManager {
   static WATCHED_RACES_KEY = '@f1fan_watched_races';
   static RACE_REVIEWS_KEY = '@f1fan_race_reviews';
   static USER_PROFILE_KEY = '@f1fan_user_profile';
+
+  /** Preferencias sin TTL, independientes de la caché deportiva y de favoritos.
+   * La disponibilidad del año se valida con Jolpica en el consumidor.
+   * Los errores de almacenamiento se propagan para informar al usuario.
+   */
+  async obtenerTemporadaSeleccionada(scope) {
+    const key = seasonKey(scope);
+    // Si la pantalla se reabre antes de completar el guardado, lee la última elección.
+    await seasonWrites.get(key);
+    return validSeason(await AsyncStorage.getItem(key));
+  }
+
+  guardarTemporadaSeleccionada(scope, value) {
+    const key = seasonKey(scope);
+    const year = validSeason(value);
+    if (!year) return Promise.reject(new Error('Temporada no válida.'));
+    // Orden por pantalla: una escritura lenta no puede reemplazar la última elección.
+    const pending = (seasonWrites.get(key) ?? Promise.resolve())
+      .then(() => AsyncStorage.setItem(key, year));
+    seasonWrites.set(key, pending.catch(() => {}));
+    return pending;
+  }
+
+  /** Lectura estricta con metadatos. No elimina ni modifica claves existentes. */
+  async obtenerEntradaCache(key) {
+    try {
+      await cacheWrites.get(key);
+      const raw = await AsyncStorage.getItem(LocalStorageManager.CACHE_PREFIX + key);
+      if (!raw) return null;
+      const entry = JSON.parse(raw);
+      if (!entry || !Number.isFinite(entry.timestamp) || entry.timestamp <= 0
+        || entry.timestamp > Date.now() || !Object.prototype.hasOwnProperty.call(entry, 'data')) return null;
+      return entry;
+    } catch { return null; }
+  }
+
+  /** Guardado confirmado y ordenado; propaga fallos en vez de prometer persistencia. */
+  guardarCacheConfirmada(key, data, sigueVigente = () => true) {
+    const pending = (cacheWrites.get(key) ?? Promise.resolve()).then(async () => {
+      if (!sigueVigente()) return null;
+      const entry = { timestamp: Date.now(), data };
+      await AsyncStorage.setItem(LocalStorageManager.CACHE_PREFIX + key, JSON.stringify(entry));
+      return entry;
+    });
+    cacheWrites.set(key, pending.catch(() => {}));
+    return pending;
+  }
 
   /**
    * Guarda un objeto en caché junto con su marca de tiempo (timestamp)
