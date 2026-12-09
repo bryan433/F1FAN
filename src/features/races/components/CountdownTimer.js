@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
   badgeText: {
     color: Colors.primaryRed,
     fontWeight: '800',
-    fontSize: 11,
+    fontSize: 12,
     letterSpacing: 0.8,
   },
   dotSeparator: {
@@ -105,13 +105,13 @@ const styles = StyleSheet.create({
   },
   locationText: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
     textTransform: 'uppercase',
   },
   roundText: {
     color: Colors.textMuted,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
   },
   title: {
@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
   },
   timeUnit: {
     color: Colors.textSecondary,
-    fontSize: 9,
+    fontSize: 12,
     fontWeight: '600',
     textTransform: 'uppercase',
   },
@@ -156,10 +156,12 @@ const styles = StyleSheet.create({
   calendarBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: Colors.backgroundCardElevated,
     borderRadius: 8,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 10,
+    minHeight: 44,
     marginLeft: 'auto',
     borderWidth: 1,
     borderColor: Colors.borderHighlight,

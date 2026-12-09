@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
   },
   teamText: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
   },
   drsBadge: {
     paddingHorizontal: 10,
@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   drsText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '900',
     letterSpacing: 0.5,
   },
@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
   },
   metricLabel: {
     color: Colors.textSecondary,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
     textTransform: 'uppercase',
   },
@@ -182,9 +182,9 @@ const styles = StyleSheet.create({
   },
   pedalLabel: {
     color: Colors.textMuted,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
-    width: 28,
+    width: 34,
   },
   pedalTrack: {
     flex: 1,
@@ -204,9 +204,9 @@ const styles = StyleSheet.create({
   },
   pedalPct: {
     color: Colors.textSecondary,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
-    width: 28,
+    width: 36,
     textAlign: 'right',
   },
 });

@@ -57,7 +57,7 @@ describe('Fallos de red y de contenido por pantalla', () => {
   const PANTALLAS = [
     { nombre: 'Inicio', crear: () => <HomeScreen navigation={navegacionFalsa()} />, error: 'No se pudo consultar el próximo Gran Premio.', reintentar: 'Reintentar', datos: 'GP de prueba' },
     { nombre: 'Calendario', crear: () => <CalendarioScreen navigation={navegacionFalsa()} />, error: 'No se pudo cargar el calendario.', reintentar: 'Reintentar', datos: 'GP de prueba' },
-    { nombre: 'Clasificación', crear: () => <ClasificacionScreen navigation={navegacionFalsa()} />, error: /^Pilotos: No se pudo actualizar/, reintentar: 'Reintentar / Actualizar', datos: 'A. PRUEBA' },
+    { nombre: 'Clasificación', crear: () => <ClasificacionScreen navigation={navegacionFalsa()} />, error: 'No se pudo actualizar. Los datos no están disponibles.', reintentar: 'Actualizar clasificación', datos: 'A. PRUEBA' },
     { nombre: 'Comparador', crear: () => <ComparadorScreen navigation={navegacionFalsa()} route={{ params: {} }} />, error: /^No se pudo actualizar la comparación/, reintentar: 'Reintentar / Actualizar', datos: 'PRUEBA' },
     { nombre: 'Historial', crear: () => <HistorialWebScreen navigation={navegacionFalsa()} />, error: 'No se pudieron cargar las temporadas de Jolpica.', reintentar: 'Reintentar', datos: 'Italian Grand Prix' },
   ];
@@ -161,11 +161,11 @@ describe('Controles de reintento accesibles', () => {
 
   // DEFECTO: el botón "Reintentar / Actualizar" de Clasificación y Comparador es un TouchableOpacity sin accessibilityRole.
   test.each([
-    ['Clasificación', () => <ClasificacionScreen navigation={navegacionFalsa()} />, /^Pilotos: No se pudo actualizar/],
-    ['Comparador', () => <ComparadorScreen navigation={navegacionFalsa()} route={{ params: {} }} />, /^No se pudo actualizar la comparación/],
-  ])('%s: tras un error ofrece un reintento con rol button y nombre accesible', async (_nombre, crear, error) => {
+    ['Clasificación', () => <ClasificacionScreen navigation={navegacionFalsa()} />, 'No se pudo actualizar. Los datos no están disponibles.', /Actualizar clasificación/],
+    ['Comparador', () => <ComparadorScreen navigation={navegacionFalsa()} route={{ params: {} }} />, /^No se pudo actualizar la comparación/, /Reintentar/],
+  ])('%s: tras un error ofrece un reintento con rol button y nombre accesible', async (_nombre, crear, error, boton) => {
     await conFallo(crear, error);
-    expect(screen.queryAllByRole('button', { name: /Reintentar/ })).toHaveLength(1);
+    expect(screen.queryAllByRole('button', { name: boton })).toHaveLength(1);
   });
 
   // DEFECTO: Favoritos (aviso de consulta) y Detalle GP (resultados) muestran el error sin ningún control de reintento.
@@ -179,7 +179,7 @@ describe('Controles de reintento accesibles', () => {
 
   // DEFECTO: Clasificación, Comparador y Detalle GP muestran al usuario el mensaje técnico de la excepción (en inglés).
   test.each([
-    ['Clasificación', () => <ClasificacionScreen navigation={navegacionFalsa()} />, /^Pilotos: No se pudo actualizar/, null],
+    ['Clasificación', () => <ClasificacionScreen navigation={navegacionFalsa()} />, 'No se pudo actualizar. Los datos no están disponibles.', null],
     ['Comparador', () => <ComparadorScreen navigation={navegacionFalsa()} route={{ params: {} }} />, /^No se pudo actualizar la comparación/, null],
     ['Detalle GP', () => <DetalleGPScreen route={{ params: { meeting: meetingOpenF1() } }} navigation={navegacionFalsa()} />, /^Resultados no disponibles/, () => fireEvent.press(screen.getByText('Carrera'))],
   ])('%s: un fallo de red no expone textos técnicos en inglés al usuario', async (_nombre, crear, error, preparar) => {

@@ -9,6 +9,8 @@ export default function DriverCard({ driver, position, onPress, onToggleFavorite
 
   return (
     <TouchableOpacity
+      accessibilityRole="link"
+      accessibilityLabel={`Ver detalle de ${fullName}`}
       style={[
         styles.card,
         isFav && styles.cardFavorite
@@ -68,6 +70,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 44,
     paddingVertical: 12,
     paddingHorizontal: 12,
     marginHorizontal: 16,
@@ -126,7 +129,7 @@ const styles = StyleSheet.create({
   },
   driverNumber: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   pointsContainer: {
@@ -140,7 +143,7 @@ const styles = StyleSheet.create({
   },
   pointsUnit: {
     color: Colors.textMuted,
-    fontSize: 9,
+    fontSize: 12,
     fontWeight: '700',
   },
   favoriteButton: {

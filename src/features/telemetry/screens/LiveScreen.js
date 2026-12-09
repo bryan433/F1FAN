@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
 import Header from '../../../core/components/Header';
@@ -6,6 +6,8 @@ import TrackMap from '../components/TrackMap';
 import TelemetryWidget from '../components/TelemetryWidget';
 import OfflineBanner from '../../../core/components/OfflineBanner';
 import F1DataService from '../../../core/services/F1DataService';
+import LocalStorageManager from '../../../core/storage/LocalStorageManager';
+import { showAlert } from '../../../core/utils/alert';
 import { LIVE_TIMING_DATA, TELEMETRY_SAMPLE } from '../../../data/mockData';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -15,8 +17,32 @@ export default function LiveScreen({ navigation }) {
   const [telemetry, setTelemetry] = useState(TELEMETRY_SAMPLE);
   const [safetyCar, setSafetyCar] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
+  const [userName, setUserName] = useState(null);
+  const [unit, setUnit] = useState('km/h');
+  const [expertMode, setExpertMode] = useState(false);
+  const [favoriteIds, setFavoriteIds] = useState([]);
+  const [alerts, setAlerts] = useState({ boxes: true, radio: true, safetyCar: true, leaderChange: false });
+
+  const loadPreferences = useCallback(async () => {
+    try {
+      const [profile, settings, favs, savedAlerts] = await Promise.all([
+        LocalStorageManager.obtenerPerfil?.().catch(() => null),
+        LocalStorageManager.obtenerAjustes?.().catch(() => null),
+        LocalStorageManager.obtenerFavoritos?.().catch(() => []),
+        LocalStorageManager.obtenerAlertas?.().catch(() => null),
+      ]);
+      if (profile?.nombre) setUserName(profile.nombre);
+      if (settings?.unidades === 'mph' || settings?.unidades === 'km/h') setUnit(settings.unidades);
+      if (typeof settings?.modoExperto === 'boolean') setExpertMode(settings.modoExperto);
+      if (Array.isArray(favs)) setFavoriteIds(favs.map(id => String(id).toLowerCase()));
+      if (savedAlerts && typeof savedAlerts === 'object') setAlerts(prev => ({ ...prev, ...savedAlerts }));
+    } catch {}
+  }, []);
 
   useEffect(() => {
+    loadPreferences();
+    const unsubscribePrefs = LocalStorageManager.suscribirFavoritos?.(loadPreferences);
+    const unsubscribeFocus = navigation?.addListener?.('focus', loadPreferences);
     const fetchData = async () => {
       try {
         const live = await F1DataService.getLiveTiming();
@@ -27,18 +53,50 @@ export default function LiveScreen({ navigation }) {
       }
     };
     fetchData();
-  }, []);
+    return () => {
+      unsubscribePrefs?.();
+      unsubscribeFocus?.();
+    };
+  }, [loadPreferences, navigation]);
+
+  const displayedSpeed = unit === 'mph' ? Math.round(telemetry.speed * 0.621371) : telemetry.speed;
+  const activeAlertLabels = [
+    alerts.boxes && 'Boxes',
+    alerts.radio && 'Radio',
+    alerts.safetyCar && 'Safety Car',
+    alerts.leaderChange && 'Líder',
+  ].filter(Boolean);
+
+  const handleToggleSafetyCar = () => {
+    const next = !safetyCar;
+    setSafetyCar(next);
+    if (next && alerts.safetyCar) {
+      showAlert('Alerta Safety Car', 'Safety Car desplegado en pista (notificación activa según tus preferencias en Favoritos).');
+    }
+  };
 
   return (
     <View style={styles.container}>
       <Header
         subtitle="DEMOSTRACIÓN • MARINA BAY"
         title="En Vivo"
+        userName={userName}
         onProfilePress={() => navigation.navigate('Perfil')}
       />
 
       <OfflineBanner visible={isOffline} />
-      <Text accessibilityRole="alert" style={[styles.statusTitle, { padding: 16 }]}>DATOS DE DEMOSTRACIÓN: tiempos, posiciones, telemetría y radio simulados; no son resultados oficiales ni una transmisión en vivo.</Text>
+      <View style={styles.demoInfoBar}>
+        <Text accessibilityRole="alert" style={[styles.statusTitle, { flex: 1 }]}>
+          DATOS DE DEMOSTRACIÓN: tiempos, posiciones, telemetría y radio simulados; no son resultados oficiales ni una transmisión en vivo.
+        </Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          style={styles.realStandingsBtn}
+          onPress={() => navigation.navigate('Tablas')}
+        >
+          <Text style={styles.realStandingsBtnText}>Ver tablas reales</Text>
+        </TouchableOpacity>
+      </View>
 
       {/* Banner de Estado de Pista */}
       <View style={[styles.trackStatusBanner, safetyCar ? styles.scBanner : styles.greenBanner]}>
@@ -49,18 +107,30 @@ export default function LiveScreen({ navigation }) {
           </Text>
         </View>
         <TouchableOpacity
+          accessibilityRole="button"
+          hitSlop={{ top: 13, bottom: 13, left: 10, right: 10 }}
           style={styles.scToggle}
-          onPress={() => setSafetyCar(!safetyCar)}
+          onPress={handleToggleSafetyCar}
         >
           <Text style={styles.scToggleText}>{safetyCar ? 'Quitar SC' : 'Simular SC'}</Text>
         </TouchableOpacity>
       </View>
+      {activeAlertLabels.length > 0 && (
+        <View style={styles.alertsSummaryBar}>
+          <Ionicons name="notifications-outline" size={13} color={Colors.accentCyan} style={{ marginRight: 6 }} />
+          <Text style={styles.alertsSummaryText}>
+            Alertas activas: {activeAlertLabels.join(' · ')}
+          </Text>
+        </View>
+      )}
 
       {/* Sub-Tabs de navegación interna según mockups 02, 04 y 05 */}
       <View style={styles.subTabsContainer}>
         {['timing', 'mapa', 'telemetria', 'radio'].map((tab) => (
           <TouchableOpacity
             key={tab}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === tab }}
             style={[styles.subTabButton, activeTab === tab && styles.subTabActive]}
             onPress={() => setActiveTab(tab)}
           >
@@ -84,10 +154,18 @@ export default function LiveScreen({ navigation }) {
             </View>
 
             {timingData.map((row, index) => {
-              const isFav = row.isFavorite;
+              const isFav = favoriteIds.some(fid =>
+                fid === String(row.driverNumber).toLowerCase()
+                || fid === String(row.driverCode).toLowerCase()
+                || (row.driverCode === 'RUS' && fid === 'russell')
+                || (row.driverCode === 'VER' && fid === 'max_verstappen')
+                || (row.driverCode === 'NOR' && fid === 'norris')
+              );
               return (
                 <TouchableOpacity
                   key={row.driverNumber || index}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${row.driverCode}, posición ${row.position}`}
                   style={[styles.timingRow, isFav && styles.favTimingRow]}
                   onPress={() => navigation.navigate('PerfilPiloto', { driverId: row.driverNumber })}
                   activeOpacity={0.7}
@@ -120,7 +198,8 @@ export default function LiveScreen({ navigation }) {
               driverName="G. RUSSELL"
               teamName="Mercedes"
               number={63}
-              speed={telemetry.speed}
+              speed={displayedSpeed}
+              unit={unit}
               gear={telemetry.gear}
               drs={telemetry.drs}
               throttle={telemetry.throttle}
@@ -136,7 +215,8 @@ export default function LiveScreen({ navigation }) {
               driverName="G. RUSSELL"
               teamName="Mercedes"
               number={63}
-              speed={telemetry.speed}
+              speed={displayedSpeed}
+              unit={unit}
               gear={telemetry.gear}
               drs={telemetry.drs}
               throttle={telemetry.throttle}
@@ -163,6 +243,29 @@ export default function LiveScreen({ navigation }) {
                 </View>
               </View>
             </View>
+            {expertMode && (
+              <View style={styles.telemetryCard}>
+                <Text style={[styles.cardHeader, { color: Colors.accentCyan }]}>MICRO-SECTORES Y ANÁLISIS (MODO EXPERTO)</Text>
+                <View style={styles.metricGrid}>
+                  <View style={styles.gridItem}>
+                    <Text style={styles.gridLabel}>Sector 1 / 2 / 3</Text>
+                    <Text style={styles.gridVal}>28.4 · 37.9 · 32.1s</Text>
+                  </View>
+                  <View style={styles.gridItem}>
+                    <Text style={styles.gridLabel}>Presión de Freno</Text>
+                    <Text style={styles.gridVal}>94 bar (Balance 56%)</Text>
+                  </View>
+                  <View style={styles.gridItem}>
+                    <Text style={styles.gridLabel}>Velocidad Punta ({unit})</Text>
+                    <Text style={styles.gridVal}>{unit === 'mph' ? '204 mph' : '328 km/h'}</Text>
+                  </View>
+                  <View style={styles.gridItem}>
+                    <Text style={styles.gridLabel}>Modo Energía MGU-K</Text>
+                    <Text style={styles.gridVal}>Overtake · 4.0 MJ</Text>
+                  </View>
+                </View>
+              </View>
+            )}
           </View>
         )}
 
@@ -171,7 +274,9 @@ export default function LiveScreen({ navigation }) {
           <View style={styles.radioList}>
             <View style={styles.radioItem}>
               <View style={styles.radioBadgeRow}>
-                <Text style={styles.radioTeam}>MERCEDES • RUSSELL #63 (FAVORITO)</Text>
+                <Text style={styles.radioTeam}>
+                  {`MERCEDES • RUSSELL #63${favoriteIds.some(f => f === '63' || f === 'rus' || f === 'russell') ? ' (FAVORITO)' : ''}`}
+                </Text>
                 <Text style={styles.radioTime}>Vuelta 11</Text>
               </View>
               <Text style={styles.radioMsg}>"El balance en el sector medio es excelente. Podemos empujar más en la curva 14."</Text>
@@ -204,6 +309,46 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
+  demoInfoBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: 'rgba(255, 193, 7, 0.12)',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 193, 7, 0.3)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  realStandingsBtn: {
+    backgroundColor: Colors.backgroundCardElevated,
+    borderWidth: 1,
+    borderColor: Colors.accentCyan,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  realStandingsBtnText: {
+    color: Colors.accentCyan,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  alertsSummaryBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 229, 255, 0.08)',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(0, 229, 255, 0.2)',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  alertsSummaryText: {
+    color: Colors.accentCyan,
+    fontSize: 12,
+    fontWeight: '700',
+  },
   trackStatusBanner: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -233,7 +378,7 @@ const styles = StyleSheet.create({
   },
   statusTitle: {
     color: Colors.textPrimary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
@@ -245,7 +390,7 @@ const styles = StyleSheet.create({
   },
   scToggleText: {
     color: Colors.textSecondary,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
   },
   subTabsContainer: {
@@ -259,7 +404,9 @@ const styles = StyleSheet.create({
   },
   subTabButton: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 11,
+    minHeight: 44,
+    justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 6,
   },
@@ -268,7 +415,7 @@ const styles = StyleSheet.create({
   },
   subTabText: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
   },
   subTabTextActive: {
@@ -300,14 +447,15 @@ const styles = StyleSheet.create({
   },
   thText: {
     color: Colors.textMuted,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
   },
   timingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 11,
+    minHeight: 44,
     borderBottomWidth: 1,
     borderBottomColor: Colors.divider,
   },
@@ -369,7 +517,7 @@ const styles = StyleSheet.create({
   },
   tyreText: {
     color: '#000000',
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '900',
   },
   telemetryCard: {
@@ -399,7 +547,7 @@ const styles = StyleSheet.create({
   },
   gridLabel: {
     color: Colors.textSecondary,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
   },
   gridVal: {
@@ -428,13 +576,13 @@ const styles = StyleSheet.create({
   },
   radioTeam: {
     color: Colors.accentCyan,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
   radioTime: {
     color: Colors.textMuted,
-    fontSize: 10,
+    fontSize: 12,
   },
   radioMsg: {
     color: Colors.textPrimary,

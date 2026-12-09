@@ -1,6 +1,19 @@
 import { supabase } from './SupabaseClient';
 import LocalStorageManager from '../storage/LocalStorageManager';
 
+function translateAuthError(error) {
+  const msg = String(error?.message || '').trim();
+  const lower = msg.toLowerCase();
+  if (lower.includes('invalid login credentials')) return 'Correo o contraseña incorrectos.';
+  if (lower.includes('email not confirmed')) return 'Debes confirmar tu correo electrónico antes de iniciar sesión.';
+  if (lower.includes('user already registered')) return 'Este correo ya está registrado. Intenta iniciar sesión.';
+  if (lower.includes('password should be at least')) return 'La contraseña debe tener al menos 6 caracteres.';
+  if (lower.includes('unable to validate email') || lower.includes('invalid format')) return 'Ingresa un correo electrónico válido.';
+  if (lower.includes('rate limit') || lower.includes('too many requests')) return 'Demasiados intentos seguidos. Espera unos segundos e inténtalo nuevamente.';
+  if (lower.includes('failed to fetch') || lower.includes('network')) return 'No se pudo conectar con Supabase. Verifica tu conexión a internet.';
+  return msg || 'No se pudo completar la autenticación.';
+}
+
 /**
  * AuthService - Servicio de Autenticación integrado con Supabase Auth
  * Administra sesión de usuario (invitado o registrado) según SD-02 y RNF-SEG-02/04.
@@ -9,10 +22,10 @@ class AuthService {
   constructor() {
     this.currentUser = {
       id: 'guest_user',
-      nombre: 'Diego',
+      nombre: 'Aficionado',
       email: null,
       isGuest: true,
-      tag: '@diegof1',
+      tag: '@f1fan',
     };
     this.isAuthenticated = false;
     this.token = null;
@@ -22,12 +35,14 @@ class AuthService {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
+        const displayName = user.user_metadata?.nombre || user.email?.split('@')[0] || 'Aficionado F1';
+        const tag = `@${user.email?.split('@')[0] || 'fan'}`;
         this.currentUser = {
           id: user.id,
-          nombre: user.user_metadata?.nombre || user.email?.split('@')[0],
+          nombre: displayName,
           email: user.email,
           isGuest: false,
-          tag: `@${user.email?.split('@')[0] || 'fan'}`,
+          tag,
         };
         this.isAuthenticated = true;
         // Registrar o actualizar perfil en la tabla 'perfiles' de Supabase
@@ -39,7 +54,10 @@ class AuthService {
         return this.currentUser;
       }
     } catch {
-      // Si no hay conexión o no hay sesión de Supabase
+      // Si no hay conexión, conservar sesión autenticada en memoria si ya existe
+      if (this.isAuthenticated && this.currentUser && !this.currentUser.isGuest && this.currentUser.email) {
+        return this.currentUser;
+      }
     }
 
     // Modo invitado / local: leer nombre personalizado si existe en AsyncStorage
@@ -51,94 +69,104 @@ class AuthService {
           nombre: localProfile.nombre,
           email: null,
           isGuest: true,
-          tag: localProfile.tag || '@diegof1',
+          tag: localProfile.tag || '@f1fan',
         };
       }
     } catch {}
 
+    this.isAuthenticated = false;
     return this.currentUser;
   }
 
   async signUp(email, password, nombre) {
-    if (!email || !password) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const displayName = String(nombre || '').trim() || cleanEmail.split('@')[0];
+    if (!cleanEmail || !password) {
       throw new Error('Debe proporcionar correo y contraseña válidos.');
+    }
+    if (String(password).length < 6) {
+      throw new Error('La contraseña debe tener al menos 6 caracteres.');
     }
     try {
       const { data, error } = await supabase.auth.signUp({
-        email,
+        email: cleanEmail,
         password,
-        options: { data: { nombre } }
+        options: { data: { nombre: displayName } }
       });
-      if (error) throw error;
-      if (data?.user) {
+      if (error) throw new Error(translateAuthError(error));
+
+      const hasSession = Boolean(data?.session);
+      if (data?.user && hasSession) {
+        const tag = `@${cleanEmail.split('@')[0]}`;
         this.currentUser = {
           id: data.user.id,
-          nombre: nombre || email.split('@')[0],
+          nombre: displayName,
           email: data.user.email,
           isGuest: false,
-          tag: `@${email.split('@')[0]}`,
+          tag,
         };
+        this.token = data.session.access_token || null;
         this.isAuthenticated = true;
-        // Guardar en tabla perfiles de Supabase
+        await LocalStorageManager.guardarPerfil({ nombre: displayName, tag }).catch(() => {});
         await supabase.from('perfiles').upsert({
           id: data.user.id,
-          nombre: this.currentUser.nombre,
+          nombre: displayName,
           email: data.user.email,
         }).catch(() => {});
+        await this.sincronizarFavoritosConSupabase().catch(() => {});
       }
-      return data.user;
+      return { user: data?.user || null, requiresConfirmation: !hasSession };
     } catch (err) {
-      console.warn('[AuthService] Error en signUp:', err.message);
-      throw err;
+      const message = translateAuthError(err);
+      console.warn('[AuthService] Error en signUp:', message);
+      throw new Error(message);
     }
   }
 
   async login(email, password) {
-    if (!email || !password) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail || !password) {
       throw new Error('Debe proporcionar correo y contraseña válidos.');
     }
 
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
-        email,
+        email: cleanEmail,
         password,
       });
 
       if (error) {
-        console.warn('[AuthService] Falló Supabase signIn, usando fallback local:', error.message);
-      } else if (data?.user) {
-        this.currentUser = {
-          id: data.user.id,
-          nombre: data.user.user_metadata?.nombre || email.split('@')[0],
-          email: data.user.email,
-          isGuest: false,
-          tag: `@${email.split('@')[0]}`,
-        };
-        this.token = data.session?.access_token || this.token;
-        this.isAuthenticated = true;
-        // Guardar o actualizar en perfiles
-        supabase.from('perfiles').upsert({
-          id: data.user.id,
-          nombre: this.currentUser.nombre,
-          email: data.user.email,
-        }).catch(() => {});
+        throw new Error(translateAuthError(error));
       }
-    } catch (err) {
-      console.warn('[AuthService] Error de red Supabase:', err.message);
-    }
+      if (!data?.user) {
+        throw new Error('No se pudo validar tu cuenta en Supabase.');
+      }
 
-    if (!this.currentUser || this.currentUser.isGuest) {
+      const displayName = data.user.user_metadata?.nombre || cleanEmail.split('@')[0];
+      const tag = `@${cleanEmail.split('@')[0]}`;
       this.currentUser = {
-        id: 'usr_authenticated_1',
-        nombre: email.split('@')[0],
-        email: email,
+        id: data.user.id,
+        nombre: displayName,
+        email: data.user.email,
         isGuest: false,
-        tag: `@${email.split('@')[0]}`,
+        tag,
       };
+      this.token = data.session?.access_token || null;
       this.isAuthenticated = true;
+
+      await LocalStorageManager.guardarPerfil({ nombre: displayName, tag }).catch(() => {});
+      await supabase.from('perfiles').upsert({
+        id: data.user.id,
+        nombre: displayName,
+        email: data.user.email,
+      }).catch(() => {});
+    } catch (err) {
+      const message = translateAuthError(err);
+      console.warn('[AuthService] Error en login:', message);
+      throw new Error(message);
     }
 
-    // Sincronizar favoritos locales a la cuenta según SD-02
+    // Sincronizar favoritos, reseñas y ajustes locales a la cuenta según SD-02
     try {
       await this.sincronizarFavoritosConSupabase();
     } catch (e) {
@@ -149,7 +177,7 @@ class AuthService {
   }
 
   /**
-   * Sincroniza bidireccionalmente los favoritos y carreras gestionadas (AsyncStorage) con Supabase
+   * Sincroniza bidireccionalmente favoritos, carreras vistas, reseñas GP y ajustes con Supabase
    */
   async sincronizarFavoritosConSupabase() {
     try {
@@ -158,25 +186,44 @@ class AuthService {
         return { ok: false, error: 'Debes iniciar sesión con tu cuenta para sincronizar con la nube.' };
       }
 
-      // 1. Obtener favoritos locales y carreras vistas
-      const [driverFavs, teamFavs, watchedRaces] = await Promise.all([
+      // 1. Obtener estado local completo
+      const [driverFavs, teamFavs, watchedRaces, raceReviews, userSettings] = await Promise.all([
         LocalStorageManager.obtenerFavoritos().catch(() => []),
         LocalStorageManager.obtenerEscuderiasFavoritas().catch(() => []),
         LocalStorageManager.obtenerCarrerasVistas().catch(() => []),
+        LocalStorageManager.obtenerCalificacionesCarreras?.().catch(() => ({})),
+        LocalStorageManager.obtenerAjustes?.().catch(() => null),
       ]);
 
-      // 2. Subir a Supabase (pilotos, escuderías y carreras vistas)
+      // 2. Subir favoritos base (pilotos, escuderías y carreras vistas)
       const rowsToUpsert = [
         ...driverFavs.map(id => ({ usuario_id: user.id, item_id: String(id), tipo: 'piloto' })),
         ...teamFavs.map(id => ({ usuario_id: user.id, item_id: String(id), tipo: 'escuderia' })),
         ...watchedRaces.map(id => ({ usuario_id: user.id, item_id: String(id), tipo: 'carrera_vista' })),
       ];
 
+      const favTable = supabase.from('favoritos');
       if (rowsToUpsert.length > 0) {
-        const { error: upsertErr } = await supabase
-          .from('favoritos')
+        const { error: upsertErr } = await favTable
           .upsert(rowsToUpsert, { onConflict: 'usuario_id,item_id,tipo' });
         if (upsertErr) console.warn('[AuthService] Upsert en Supabase:', upsertErr.message);
+      }
+
+      // 2b. Sincronizar reseñas de GP y ajustes reemplazando filas mutables previas
+      const reviewRows = Object.entries(raceReviews || {}).map(([meetingId, rev]) => ({
+        usuario_id: user.id,
+        item_id: JSON.stringify({ id: meetingId, rating: rev.rating || 0, nota: rev.nota || '', timestamp: rev.timestamp || Date.now() }),
+        tipo: 'resena_gp',
+      }));
+      const settingsRows = userSettings
+        ? [{ usuario_id: user.id, item_id: JSON.stringify(userSettings), tipo: 'ajustes_usuario' }]
+        : [];
+      const mutableRows = [...reviewRows, ...settingsRows];
+      if (mutableRows.length > 0 && typeof favTable.delete === 'function') {
+        try {
+          await favTable.delete().eq('usuario_id', user.id).in('tipo', ['resena_gp', 'ajustes_usuario']);
+          await favTable.upsert(mutableRows, { onConflict: 'usuario_id,item_id,tipo' });
+        } catch {}
       }
 
       // 3. Descargar todos los registros asociados al usuario desde Supabase
@@ -202,11 +249,28 @@ class AuthService {
             if (!watched.includes(item.item_id)) {
               await LocalStorageManager.toggleCarreraVista(item.item_id).catch(() => {});
             }
+          } else if (item.tipo === 'resena_gp') {
+            try {
+              const parsed = JSON.parse(item.item_id);
+              if (parsed?.id) {
+                const localRev = await LocalStorageManager.obtenerCalificacionCarrera?.(parsed.id);
+                if (!localRev || (parsed.timestamp || 0) > (localRev.timestamp || 0)) {
+                  await LocalStorageManager.guardarCalificacionCarrera?.(parsed.id, parsed.rating, parsed.nota);
+                }
+              }
+            } catch {}
+          } else if (item.tipo === 'ajustes_usuario') {
+            try {
+              const parsed = JSON.parse(item.item_id);
+              if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                await LocalStorageManager.guardarAjustes?.(parsed);
+              }
+            } catch {}
           }
         }
       }
 
-      return { ok: true, count: cloudRecords?.length || rowsToUpsert.length };
+      return { ok: true, count: cloudRecords?.length || (rowsToUpsert.length + mutableRows.length) };
     } catch (err) {
       console.warn('[AuthService] Error en sincronización con Supabase:', err.message);
       return { ok: false, error: err.message };
@@ -218,9 +282,12 @@ class AuthService {
       id: 'guest_fan',
       nombre: 'Aficionado F1',
       email: null,
-      isGuest: true
+      isGuest: true,
+      tag: '@f1fan',
     };
-    this.isAuthenticated = true;
+    this.isAuthenticated = false;
+    this.token = null;
+    await LocalStorageManager.guardarPerfil({ nombre: 'Aficionado F1', tag: '@f1fan' }).catch(() => {});
     return this.currentUser;
   }
 
@@ -231,7 +298,15 @@ class AuthService {
       // Ignorar fallo de red en logout
     }
     this.isAuthenticated = false;
-    this.currentUser = null;
+    this.token = null;
+    this.currentUser = {
+      id: 'guest_fan',
+      nombre: 'Aficionado F1',
+      email: null,
+      isGuest: true,
+      tag: '@f1fan',
+    };
+    await LocalStorageManager.guardarPerfil({ nombre: 'Aficionado F1', tag: '@f1fan' }).catch(() => {});
   }
 }
 

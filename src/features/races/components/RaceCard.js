@@ -103,15 +103,17 @@ const styles = StyleSheet.create({
   },
   round: {
     color: Colors.textMuted,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
   },
   liveButton: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: Colors.primaryRed,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 44,
     borderRadius: 6,
   },
   pulseDot: {
@@ -123,7 +125,7 @@ const styles = StyleSheet.create({
   },
   liveBtnText: {
     color: '#FFFFFF',
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
   },
   winnerBadge: {
@@ -136,7 +138,7 @@ const styles = StyleSheet.create({
   },
   winnerText: {
     color: Colors.accentYellow,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   upcomingBadge: {
@@ -147,7 +149,7 @@ const styles = StyleSheet.create({
   },
   upcomingText: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
   },
   watchedBadge: {
@@ -163,7 +165,7 @@ const styles = StyleSheet.create({
   },
   watchedText: {
     color: Colors.accentCyan,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.5,
   },

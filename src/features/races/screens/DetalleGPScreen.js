@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
 import SessionCard from '../components/SessionCard';
 import OfflineBanner from '../../../core/components/OfflineBanner';
@@ -34,15 +34,26 @@ export default function DetalleGPScreen({ route, navigation }) {
   const meetingId = meeting?.idMeeting || meeting?.id || (meeting?.season && meeting?.round ? `${meeting.season}:${meeting.round}` : null);
   const [isWatched, setIsWatched] = useState(false);
   const [userRating, setUserRating] = useState(0);
+  const [userNote, setUserNote] = useState('');
+  const [noteSaved, setNoteSaved] = useState(false);
+  const [avoidSpoilers, setAvoidSpoilers] = useState(false);
+  const [spoilersRevealed, setSpoilersRevealed] = useState(false);
+  const [resultsAttempt, setResultsAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
+    LocalStorageManager.obtenerAjustes?.()
+      .then(s => { if (active) setAvoidSpoilers(Boolean(s?.evitarSpoilers)); })
+      .catch(() => {});
     if (meetingId) {
       LocalStorageManager.esCarreraVista(meetingId).then(w => {
         if (active) setIsWatched(w);
       });
       LocalStorageManager.obtenerCalificacionCarrera(meetingId).then(rev => {
-        if (active && rev?.rating) setUserRating(rev.rating);
+        if (active && rev) {
+          if (rev.rating) setUserRating(rev.rating);
+          if (rev.nota) setUserNote(rev.nota);
+        }
       });
     }
     return () => { active = false; };
@@ -57,7 +68,14 @@ export default function DetalleGPScreen({ route, navigation }) {
   const handleRate = async (stars) => {
     if (!meetingId) return;
     setUserRating(stars);
-    await LocalStorageManager.guardarCalificacionCarrera(meetingId, stars);
+    await LocalStorageManager.guardarCalificacionCarrera(meetingId, stars, userNote);
+  };
+
+  const handleSaveNote = async () => {
+    if (!meetingId) return;
+    await LocalStorageManager.guardarCalificacionCarrera(meetingId, userRating, userNote);
+    setNoteSaved(true);
+    setTimeout(() => setNoteSaved(false), 2000);
   };
 
   useEffect(() => {
@@ -107,11 +125,14 @@ export default function DetalleGPScreen({ route, navigation }) {
         }).sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity));
         setResults({ ...empty, rows: data });
       } catch (error) {
-        if (active) setResults({ ...empty, error: error.message });
+        const msg = /network request failed|failed to fetch|timeout|aborted/i.test(String(error?.message || ''))
+          ? 'No se pudo conectar con OpenF1.'
+          : error.message;
+        if (active) setResults({ ...empty, error: msg });
       }
     })();
     return () => { active = false; };
-  }, [selectedSession, meeting]);
+  }, [selectedSession, meeting, resultsAttempt]);
 
   const displayedResults = results.session === selectedSession ? results : { rows: [], loading: false, error: null };
 
@@ -135,6 +156,7 @@ export default function DetalleGPScreen({ route, navigation }) {
       // Detalle es una pantalla del Stack; En Vivo pertenece a MainTabs.
       navigation.navigate('MainTabs', { screen: 'En Vivo' });
     } else {
+      setSpoilersRevealed(false);
       setSelectedSession(session);
     }
   };
@@ -145,7 +167,7 @@ export default function DetalleGPScreen({ route, navigation }) {
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Volver" style={styles.backButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={22} color={Colors.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.navTitle}>{meeting?.nombreCorto || meeting?.nombreOficial || meeting?.name || 'Gran Premio'}</Text>
+        <Text accessibilityRole="header" style={styles.navTitle}>{meeting?.nombreCorto || meeting?.nombreOficial || meeting?.name || 'Gran Premio'}</Text>
         <TouchableOpacity accessibilityRole="button" disabled={!meeting} style={styles.followBtn} onPress={toggleFollow}>
           <Ionicons name={isFollowing ? 'notifications' : 'notifications-outline'} size={18} color={isFollowing ? Colors.accentYellow : Colors.textPrimary} />
           <Text style={[styles.followBtnText, isFollowing && { color: Colors.accentYellow }]}>
@@ -202,6 +224,7 @@ export default function DetalleGPScreen({ route, navigation }) {
                       key={star}
                       accessibilityRole="button"
                       accessibilityLabel={`Calificar con ${star} estrellas`}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       onPress={() => handleRate(star)}
                       style={styles.starTouch}
                     >
@@ -214,11 +237,40 @@ export default function DetalleGPScreen({ route, navigation }) {
                   ))}
                 </View>
               </View>
+
+              <View style={styles.noteRow}>
+                <TextInput
+                  style={styles.noteInput}
+                  placeholder="Agrega una nota personal sobre este GP..."
+                  placeholderTextColor={Colors.textMuted}
+                  value={userNote}
+                  onChangeText={setUserNote}
+                  accessibilityLabel="Nota personal del Gran Premio"
+                />
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Guardar nota del Gran Premio"
+                  style={styles.saveNoteBtn}
+                  onPress={handleSaveNote}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.saveNoteText}>{noteSaved ? 'Guardado ✓' : 'Guardar'}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             <TouchableOpacity accessibilityRole="button" style={styles.arBanner} onPress={() => navigation.navigate('RealidadAumentada')} activeOpacity={0.8}>
               <Ionicons name="cube" size={20} color="#000000" />
               <Text style={styles.arBannerText}>VER DEMOSTRACIÓN EN REALIDAD AUMENTADA</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              style={styles.openf1TrackBanner}
+              onPress={() => navigation.navigate('BuscarCarrera')}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="map-outline" size={17} color={Colors.accentCyan} />
+              <Text style={styles.openf1TrackBannerText}>EXPLORAR TRAZADO REAL EN OPENF1 (RA)</Text>
             </TouchableOpacity>
             <Text style={[styles.circuitLocation, { marginHorizontal: 16 }]}>La demostración no representa el circuito ni la telemetría de este GP.</Text>
 
@@ -262,7 +314,13 @@ export default function DetalleGPScreen({ route, navigation }) {
                     <Text style={styles.resultsTitle}>RESULTADOS: {selectedSession.tipo || 'Sesión: información no disponible'}</Text>
                     {displayedResults.rows.length > 0 && <Text style={styles.resultsSubtitle}>Fuente: OpenF1 · sesión {selectedSession.session_key}</Text>}
                   </View>
-                  <TouchableOpacity accessibilityRole="button" accessibilityLabel="Cerrar información de sesión" onPress={() => setSelectedSession(null)} style={styles.closeResultsBtn}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Cerrar información de sesión"
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    onPress={() => setSelectedSession(null)}
+                    style={styles.closeResultsBtn}
+                  >
                     <Ionicons name="close-circle" size={24} color={Colors.textSecondary} />
                   </TouchableOpacity>
                 </View>
@@ -273,7 +331,18 @@ export default function DetalleGPScreen({ route, navigation }) {
                   <Text style={[styles.thText, { width: 65, textAlign: 'right' }]}>DIF</Text>
                 </View>
                 {displayedResults.loading && <Text accessibilityRole="alert" style={styles.circuitLocation}>Consultando resultados publicados...</Text>}
-                {displayedResults.error && <Text accessibilityRole="alert" style={styles.circuitLocation}>Resultados no disponibles: {displayedResults.error}</Text>}
+                {displayedResults.error && (
+                  <View>
+                    <Text accessibilityRole="alert" style={styles.circuitLocation}>Resultados no disponibles: {displayedResults.error}</Text>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      style={[styles.revealBtn, { alignSelf: 'flex-start', marginBottom: 8 }]}
+                      onPress={() => setResultsAttempt(a => a + 1)}
+                    >
+                      <Text style={styles.revealBtnText}>Reintentar</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
                 {!displayedResults.loading && !displayedResults.error && displayedResults.rows.length === 0 && <Text style={styles.circuitLocation}>
                   {finished(selectedSession)
                     ? meeting.source === 'jolpica'
@@ -281,7 +350,21 @@ export default function DetalleGPScreen({ route, navigation }) {
                     : 'Resultados confirmados no disponibles para esta sesión.'
                     : 'El horario publicado no confirma el estado real de la sesión.'}
                 </Text>}
-                {displayedResults.rows.map(row => (
+                {!displayedResults.loading && !displayedResults.error && displayedResults.rows.length > 0 && avoidSpoilers && !spoilersRevealed ? (
+                  <View style={styles.spoilerShield}>
+                    <Ionicons name="eye-off-outline" size={24} color={Colors.accentCyan} />
+                    <Text style={styles.spoilerTitle}>Modo Anti-Spoilers activo</Text>
+                    <Text style={styles.circuitLocation}>Los tiempos y posiciones están ocultos para evitar spoilers.</Text>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      style={styles.revealBtn}
+                      onPress={() => setSpoilersRevealed(true)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.revealBtnText}>Revelar resultados</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : displayedResults.rows.map(row => (
                   <View key={row.number} style={styles.resultRow}>
                     <Text style={styles.resultPos}>{row.position ?? '—'}</Text>
                     <View style={[styles.teamDot, { backgroundColor: row.color }]} />
@@ -320,6 +403,10 @@ const styles = StyleSheet.create({
   },
   backButton: {
     padding: 6,
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   navTitle: {
     flex: 1,
@@ -331,14 +418,16 @@ const styles = StyleSheet.create({
   followBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: Colors.backgroundCardElevated,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 44,
     borderRadius: 6,
   },
   followBtnText: {
     color: Colors.textPrimary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
     marginLeft: 4,
   },
@@ -371,9 +460,11 @@ const styles = StyleSheet.create({
   watchedToggleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: Colors.backgroundDark,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 10,
+    minHeight: 44,
     borderRadius: 7,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -384,7 +475,7 @@ const styles = StyleSheet.create({
   },
   watchedToggleText: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
   },
   watchedToggleTextActive: {
@@ -409,6 +500,81 @@ const styles = StyleSheet.create({
   },
   starTouch: {
     padding: 3,
+  },
+  noteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 10,
+    gap: 8,
+  },
+  noteInput: {
+    flex: 1,
+    backgroundColor: Colors.backgroundDark,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    color: Colors.textPrimary,
+    fontSize: 12,
+  },
+  saveNoteBtn: {
+    backgroundColor: Colors.backgroundCardElevated,
+    borderWidth: 1,
+    borderColor: Colors.accentCyan,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  saveNoteText: {
+    color: Colors.accentCyan,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  openf1TrackBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.backgroundCard,
+    borderWidth: 1,
+    borderColor: Colors.accentCyan,
+    marginHorizontal: 16,
+    marginBottom: 6,
+    paddingVertical: 11,
+    minHeight: 44,
+    borderRadius: 10,
+    gap: 8,
+  },
+  openf1TrackBannerText: {
+    color: Colors.accentCyan,
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  spoilerShield: {
+    alignItems: 'center',
+    paddingVertical: 20,
+    paddingHorizontal: 12,
+  },
+  spoilerTitle: {
+    color: Colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '800',
+    marginTop: 8,
+  },
+  revealBtn: {
+    marginTop: 12,
+    backgroundColor: Colors.accentCyan,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  revealBtnText: {
+    color: '#000000',
+    fontSize: 12,
+    fontWeight: '800',
   },
   circuitTitle: {
     color: Colors.textPrimary,
@@ -448,7 +614,7 @@ const styles = StyleSheet.create({
   },
   cardSectionTitle: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.8,
     marginBottom: 12,
@@ -472,7 +638,7 @@ const styles = StyleSheet.create({
   },
   statLbl: {
     color: Colors.textMuted,
-    fontSize: 9,
+    fontSize: 12,
     fontWeight: '700',
     marginTop: 4,
   },
@@ -509,7 +675,7 @@ const styles = StyleSheet.create({
   },
   cltNotice: {
     color: Colors.textMuted,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
   },
   resultsModalCard: {
@@ -535,7 +701,7 @@ const styles = StyleSheet.create({
   },
   resultsSubtitle: {
     color: Colors.accentCyan,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2,
   },
   closeResultsBtn: {
@@ -551,7 +717,7 @@ const styles = StyleSheet.create({
   },
   thText: {
     color: Colors.textMuted,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
   },
   resultRow: {
@@ -584,7 +750,7 @@ const styles = StyleSheet.create({
   },
   resultTeam: {
     color: Colors.textMuted,
-    fontSize: 11,
+    fontSize: 12,
   },
   resultTime: {
     width: 75,
@@ -597,7 +763,7 @@ const styles = StyleSheet.create({
     width: 65,
     textAlign: 'right',
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
   },
   gapLeader: {

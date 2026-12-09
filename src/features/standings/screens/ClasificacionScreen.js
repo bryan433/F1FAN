@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, StyleSheet, ScrollView, RefreshControl, Text, TouchableOpacity, Alert, TextInput } from 'react-native';
+import { View, StyleSheet, ScrollView, RefreshControl, Text, TouchableOpacity, TextInput } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
 import Header from '../../../core/components/Header';
 import StandingsTable from '../components/StandingsTable';
@@ -11,6 +11,7 @@ import LocalStorageManager from '../../../core/storage/LocalStorageManager';
 import { Ionicons } from '@expo/vector-icons';
 import { resolveDriverFavorites } from '../../../core/utils/favorites';
 import { getChileDateTimeParts } from '../../../core/utils/timezone';
+import { showAlert } from '../../../core/utils/alert';
 
 export default function ClasificacionScreen({ navigation, route }) {
   const routeYear = String(route?.params?.season ?? '').trim();
@@ -28,21 +29,24 @@ export default function ClasificacionScreen({ navigation, route }) {
   const [favoriteRecords, setFavoriteRecords] = useState([]);
   const [favoriteTeams, setFavoriteTeams] = useState([]);
   const [teamsReadError, setTeamsReadError] = useState(false);
+  const [userName, setUserName] = useState(null);
   const inFlight = useRef(null);
   const mounted = useRef(true);
   const preferenceRequest = useRef(0);
 
   const loadPreferences = useCallback(async () => {
     const request = ++preferenceRequest.current;
-    const [records, teams] = await Promise.all([
+    const [records, teams, profile] = await Promise.all([
       LocalStorageManager.obtenerDetalleFavoritos(),
       // Si no se pueden leer las escuderías no se inventan: se informa el fallo y la tabla sigue visible.
       LocalStorageManager.obtenerEscuderiasFavoritas().catch(() => null),
+      LocalStorageManager.obtenerPerfil?.().catch(() => null),
     ]);
     if (mounted.current && request === preferenceRequest.current) {
       setFavoriteRecords(records);
       setFavoriteTeams(teams ?? []);
       setTeamsReadError(teams === null);
+      if (profile?.nombre) setUserName(profile.nombre);
     }
   }, []);
 
@@ -123,14 +127,14 @@ export default function ClasificacionScreen({ navigation, route }) {
       if (driver.esFavorito) {
         const selected = resolveDriverFavorites(favoriteRecords, snapshot.drivers.data).find(entry => entry.current?.driverId === driver.driverId);
         if (!await LocalStorageManager.eliminarFavorito(selected?.savedIds ?? [driver.driverId ?? driver.idPiloto])) throw new Error('No se pudo eliminar el favorito.');
-        Alert.alert('Favorito eliminado', `${driver.obtenerNombreCompleto()} ya no es tu piloto destacado.`);
+        showAlert('Favorito eliminado', `${driver.obtenerNombreCompleto()} ya no es tu piloto destacado.`);
       } else {
         if (!await LocalStorageManager.guardarFavorito(driver.idPiloto, driver)) throw new Error('No se pudo guardar el favorito.');
-        Alert.alert('Agregado a favoritos', `${driver.obtenerNombreCompleto()} guardado como tu favorito.`);
+        showAlert('Agregado a favoritos', `${driver.obtenerNombreCompleto()} guardado como tu favorito.`);
       }
       await loadPreferences();
     } catch (failure) {
-      Alert.alert('No se pudo guardar el favorito', failure.message);
+      showAlert('No se pudo guardar el favorito', failure.message);
     }
   };
 
@@ -141,7 +145,7 @@ export default function ClasificacionScreen({ navigation, route }) {
       const lista = await LocalStorageManager.toggleEscuderiaFavorita(team.idEscuderia);
       if (lista.includes(id) === team.esFavorito) throw new Error('Sin cambios');
     } catch {
-      Alert.alert('No se pudo guardar la escudería favorita', 'Tu selección guardada no cambió. Inténtalo de nuevo.');
+      showAlert('No se pudo guardar la escudería favorita', 'Tu selección guardada no cambió. Inténtalo de nuevo.');
     }
     await loadPreferences();
   };
@@ -215,7 +219,7 @@ export default function ClasificacionScreen({ navigation, route }) {
   return (
     <View style={styles.container}>
       <Header subtitle={`CAMPEONATO MUNDIAL ${season ?? 'ACTUAL'}`}
-        title="Clasificación" onProfilePress={() => navigation.navigate('Perfil')} />
+        title="Clasificación" userName={userName} onProfilePress={() => navigation.navigate('Perfil')} />
       <View style={styles.subHeader}>
         <View style={styles.seasonControl}>
           <SeasonSelector selectedSeason={season} seasons={seasons ?? []}
@@ -224,7 +228,10 @@ export default function ClasificacionScreen({ navigation, route }) {
             onOpen={openSeasonSelector} onClose={closeSeasonSelector}
             onSelect={selectSeason} onRetry={loadSeasons} />
         </View>
-        <TouchableOpacity style={styles.compareBtn}
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Comparar pilotos"
+          style={styles.compareBtn}
           onPress={() => navigation.navigate('Comparador', { season })}
           activeOpacity={0.8}>
           <Ionicons name="git-compare-outline" size={14} color={Colors.textPrimary} style={{ marginRight: 4 }} />
@@ -244,7 +251,7 @@ export default function ClasificacionScreen({ navigation, route }) {
           {sameStoredDate
             ? <Text style={styles.statusText}>Guardado local: {storedTables[0].storedText}</Text>
             : storedTables.map(table => <Text key={table.label} style={styles.statusText}>Guardado local ({table.label}): {table.storedText}</Text>)}
-          {[...notices].map(([message, labels]) => <Text key={message} style={styles.statusText}>{labels.length === tables.length ? '' : `${labels.join(' y ')}: `}{message}</Text>)}
+          {[...notices].map(([message, labels]) => <Text key={message} accessibilityRole="alert" style={styles.statusText}>{labels.length === tables.length ? '' : `${labels.join(' y ')}: `}{message}</Text>)}
           {hasLocalCopy && <Text style={styles.statusText}>La copia local no confirma cambios recientes en Jolpica.</Text>}
         </>}
         {error && <Text accessibilityRole="alert" style={styles.statusText}>Los datos de clasificación no están disponibles. Inténtalo de nuevo.</Text>}
@@ -343,9 +350,11 @@ const styles = StyleSheet.create({
   compareBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: Colors.backgroundCard,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 10,
+    minHeight: 44,
     borderRadius: 6,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -356,8 +365,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   statusSummary: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 },
-  statusText: { color: Colors.textSecondary, fontSize: 11, marginTop: 4, textAlign: 'center' },
-  refreshButton: { paddingVertical: 8, alignItems: 'center', borderRadius: 6 },
+  statusText: { color: Colors.textSecondary, fontSize: 12, marginTop: 4, textAlign: 'center' },
+  refreshButton: { paddingVertical: 12, minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 6 },
   refreshText: { color: Colors.primaryRed, fontSize: 12, fontWeight: '700' },
   scrollArea: {
     flex: 1,

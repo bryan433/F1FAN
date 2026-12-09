@@ -31,6 +31,8 @@ export default function StandingsTable({
       {/* Tabs Selector */}
       <View style={styles.tabContainer}>
         <TouchableOpacity
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'pilotos' }}
           style={[styles.tabButton, activeTab === 'pilotos' && styles.tabButtonActive]}
           onPress={() => setActiveTab('pilotos')}
           activeOpacity={0.8}
@@ -41,6 +43,8 @@ export default function StandingsTable({
         </TouchableOpacity>
 
         <TouchableOpacity
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'constructores' }}
           style={[styles.tabButton, activeTab === 'constructores' && styles.tabButtonActive]}
           onPress={() => setActiveTab('constructores')}
           activeOpacity={0.8}
@@ -96,28 +100,33 @@ export default function StandingsTable({
       ) : (
         <View style={styles.listContainer}>
           {teams.map((team, index) => (
-            <TouchableOpacity
-              key={team.idEscuderia ?? team.id ?? index}
-              style={styles.teamCard}
-              onPress={() => onTeamPress && onTeamPress(team)}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.teamPos}>{team.source === 'jolpica' ? team.positionText || team.posicionCampeonato || '—' : index + 1}</Text>
-              <View style={[styles.teamColor, { backgroundColor: team.colorHex }]} />
-              <View style={styles.teamInfo}>
-                <Text style={styles.teamName}>{team.nombre || team.name || team.fullName || 'Nombre de escudería no disponible'}</Text>
-              </View>
-              <View style={styles.teamPointsBox}>
-                <Text style={styles.teamPoints}>{team.puntos ?? team.points ?? (team.source === 'jolpica' ? 'No disponible' : 0)}</Text>
-                <Text style={styles.teamPointsUnit}>PTS</Text>
-              </View>
+            <View key={team.idEscuderia ?? team.id ?? index} style={styles.teamCard}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Escudería ${team.nombre || team.name || team.fullName || 'sin nombre'}`}
+                style={styles.teamMainTouchable}
+                onPress={() => onTeamPress && onTeamPress(team)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.teamPos}>{team.source === 'jolpica' ? team.positionText || team.posicionCampeonato || '—' : index + 1}</Text>
+                <View style={[styles.teamColor, { backgroundColor: team.colorHex }]} />
+                <View style={styles.teamInfo}>
+                  <Text style={styles.teamName}>{team.nombre || team.name || team.fullName || 'Nombre de escudería no disponible'}</Text>
+                </View>
+                <View style={styles.teamPointsBox}>
+                  <Text style={styles.teamPoints}>{team.puntos ?? team.points ?? (team.source === 'jolpica' ? 'No disponible' : 0)}</Text>
+                  <Text style={styles.teamPointsUnit}>PTS</Text>
+                </View>
+              </TouchableOpacity>
               {onToggleTeamFavorite && <TouchableOpacity accessibilityRole="button"
                 accessibilityLabel={`${team.esFavorito ? 'Quitar' : 'Marcar'} escudería favorita ${team.nombre || team.name || team.fullName}`}
-                onPress={() => onToggleTeamFavorite(team)} style={{ padding: 8, marginLeft: 8 }}>
+                onPress={() => onToggleTeamFavorite(team)}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                style={{ padding: 8, marginLeft: 8 }}>
                 <Ionicons name={team.esFavorito ? 'star' : 'star-outline'} size={18}
                   color={team.esFavorito ? Colors.accentYellow : Colors.textMuted} />
               </TouchableOpacity>}
-            </TouchableOpacity>
+            </View>
           ))}
         </View>
       )}
@@ -139,8 +148,10 @@ const styles = StyleSheet.create({
   },
   tabButton: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 12,
+    minHeight: 44,
     alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: 8,
   },
   tabButtonActive: {
@@ -163,12 +174,18 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 14,
+    paddingVertical: 10,
     paddingHorizontal: 14,
     marginHorizontal: 16,
     marginBottom: 8,
     borderWidth: 1,
     borderColor: Colors.border,
+  },
+  teamMainTouchable: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 44,
   },
   teamPos: {
     color: Colors.textSecondary,
@@ -200,7 +217,7 @@ const styles = StyleSheet.create({
   },
   teamPointsUnit: {
     color: Colors.textMuted,
-    fontSize: 9,
+    fontSize: 12,
     fontWeight: '700',
   },
   comparisonBox: {
@@ -214,7 +231,7 @@ const styles = StyleSheet.create({
   },
   compTitle: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.5,

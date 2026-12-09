@@ -4,8 +4,8 @@ import { Colors } from '../theme/colors';
 
 export default function LoadingScreen({ message = 'Cargando datos de F1...' }) {
   return (
-    <View style={styles.container}>
-      <ActivityIndicator size="large" color={Colors.primaryRed} />
+    <View accessibilityRole="progressbar" accessibilityState={{ busy: true }} style={styles.container}>
+      <ActivityIndicator accessibilityLabel={message} size="large" color={Colors.primaryRed} />
       <Text style={styles.message}>{message}</Text>
     </View>
   );

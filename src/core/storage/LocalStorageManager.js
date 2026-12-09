@@ -181,6 +181,17 @@ class LocalStorageManager {
       if (!item) return null;
 
       const payload = JSON.parse(item);
+      if (
+        !payload ||
+        typeof payload !== 'object' ||
+        Array.isArray(payload) ||
+        !Number.isFinite(payload.timestamp) ||
+        payload.timestamp <= 0 ||
+        !Object.prototype.hasOwnProperty.call(payload, 'data')
+      ) {
+        return null;
+      }
+
       const isExpired = Date.now() - payload.timestamp > maxAgeMs;
 
       if (isExpired && maxAgeMs > 0) {
@@ -369,7 +380,11 @@ class LocalStorageManager {
     const data = await AsyncStorage.getItem(clave);
     if (!data) return { ...predeterminados };
     try {
-      return JSON.parse(data);
+      const parsed = JSON.parse(data);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return { ...predeterminados };
+      }
+      return { ...predeterminados, ...parsed };
     } catch (e) {
       return { ...predeterminados };
     }
@@ -387,15 +402,18 @@ class LocalStorageManager {
   }
 
   async guardarAjustes(nuevosAjustes) {
-    try {
-      // Si la lectura falla no se escribe: los predeterminados pisarían los ajustes reales.
-      const actual = await this._leerPreferencia(LocalStorageManager.SETTINGS_KEY, AJUSTES_PREDETERMINADOS);
-      const updated = { ...actual, ...nuevosAjustes };
-      await AsyncStorage.setItem(LocalStorageManager.SETTINGS_KEY, JSON.stringify(updated));
-      return updated;
-    } catch (e) {
-      return null;
-    }
+    return updatePreferences(async () => {
+      try {
+        // Si la lectura falla no se escribe: los predeterminados pisarían los ajustes reales.
+        const actual = await this._leerPreferencia(LocalStorageManager.SETTINGS_KEY, AJUSTES_PREDETERMINADOS);
+        const updated = { ...AJUSTES_PREDETERMINADOS, ...actual, ...nuevosAjustes };
+        await AsyncStorage.setItem(LocalStorageManager.SETTINGS_KEY, JSON.stringify(updated));
+        notifyPreferences();
+        return updated;
+      } catch (e) {
+        return null;
+      }
+    });
   }
 
   /**
@@ -410,15 +428,18 @@ class LocalStorageManager {
   }
 
   async guardarAlertas(nuevasAlertas) {
-    try {
-      // Si la lectura falla no se escribe: los predeterminados pisarían las alertas reales.
-      const actual = await this._leerPreferencia(LocalStorageManager.ALERTS_KEY, ALERTAS_PREDETERMINADAS);
-      const updated = { ...actual, ...nuevasAlertas };
-      await AsyncStorage.setItem(LocalStorageManager.ALERTS_KEY, JSON.stringify(updated));
-      return updated;
-    } catch (e) {
-      return null;
-    }
+    return updatePreferences(async () => {
+      try {
+        // Si la lectura falla no se escribe: los predeterminados pisarían las alertas reales.
+        const actual = await this._leerPreferencia(LocalStorageManager.ALERTS_KEY, ALERTAS_PREDETERMINADAS);
+        const updated = { ...ALERTAS_PREDETERMINADAS, ...actual, ...nuevasAlertas };
+        await AsyncStorage.setItem(LocalStorageManager.ALERTS_KEY, JSON.stringify(updated));
+        notifyPreferences();
+        return updated;
+      } catch (e) {
+        return null;
+      }
+    });
   }
 
   /**
@@ -516,10 +537,10 @@ class LocalStorageManager {
   async obtenerPerfil() {
     try {
       const data = await AsyncStorage.getItem(LocalStorageManager.USER_PROFILE_KEY);
-      if (!data) return { nombre: 'Diego', tag: '@diegof1', bio: 'Aficionado F1' };
+      if (!data) return { nombre: 'Aficionado', tag: '@f1fan', bio: 'Aficionado F1' };
       return JSON.parse(data);
     } catch {
-      return { nombre: 'Diego', tag: '@diegof1', bio: 'Aficionado F1' };
+      return { nombre: 'Aficionado', tag: '@f1fan', bio: 'Aficionado F1' };
     }
   }
 

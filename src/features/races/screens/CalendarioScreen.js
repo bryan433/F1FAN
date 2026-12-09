@@ -22,6 +22,7 @@ export default function CalendarioScreen({ navigation }) {
   } = useSeasonSelection('calendario');
   const [calendar, setCalendar] = useState([]);
   const [watchedRaces, setWatchedRaces] = useState([]);
+  const [userName, setUserName] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
@@ -33,8 +34,14 @@ export default function CalendarioScreen({ navigation }) {
 
   const loadPreferences = useCallback(async () => {
     try {
-      const watched = await LocalStorageManager.obtenerCarrerasVistas();
-      if (mounted.current) setWatchedRaces(watched);
+      const [watched, profile] = await Promise.all([
+        LocalStorageManager.obtenerCarrerasVistas?.().catch(() => []),
+        LocalStorageManager.obtenerPerfil?.().catch(() => null),
+      ]);
+      if (mounted.current) {
+        if (Array.isArray(watched)) setWatchedRaces(watched);
+        if (profile?.nombre) setUserName(profile.nombre);
+      }
     } catch {}
   }, []);
 
@@ -145,6 +152,7 @@ export default function CalendarioScreen({ navigation }) {
       <Header
         subtitle={season ? `TEMPORADA ${season} • HORA DE SANTIAGO` : 'CALENDARIO • HORA DE SANTIAGO'}
         title="Calendario"
+        userName={userName}
         onProfilePress={() => navigation.navigate('Perfil')}
       />
 
@@ -316,6 +324,10 @@ const styles = StyleSheet.create({
   },
   clearSearchBtn: {
     padding: 4,
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   clearResultButton: {
     marginTop: 10,
@@ -334,13 +346,15 @@ const styles = StyleSheet.create({
   },
   filterNotice: {
     color: Colors.textMuted,
-    fontSize: 11,
+    fontSize: 12,
     marginHorizontal: 16,
     marginBottom: 10,
   },
   tabButton: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 6,
   },
@@ -378,7 +392,7 @@ const styles = StyleSheet.create({
   },
   historySub: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 4,
     textAlign: 'center',
   },

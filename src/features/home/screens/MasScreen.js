@@ -1,20 +1,43 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
 import Header from '../../../core/components/Header';
 import { NEWS_HEADLINES } from '../../../data/mockData';
 import { Ionicons } from '@expo/vector-icons';
 import AuthService from '../../../core/services/AuthService';
+import LocalStorageManager from '../../../core/storage/LocalStorageManager';
+import { showAlert } from '../../../core/utils/alert';
 
 export default function MasScreen({ navigation }) {
-  const [userName, setUserName] = useState('Diego Morales');
+  const [userName, setUserName] = useState('Aficionado F1');
+
+  const loadProfile = useCallback(async () => {
+    try {
+      const user = await AuthService.getCurrentUser();
+      if (user?.nombre) {
+        setUserName(user.nombre);
+        return;
+      }
+      if (user?.email) {
+        setUserName(user.email.split('@')[0]);
+        return;
+      }
+    } catch {}
+    try {
+      const local = await LocalStorageManager.obtenerPerfil?.();
+      if (local?.nombre) setUserName(local.nombre);
+    } catch {}
+  }, []);
 
   useEffect(() => {
-    AuthService.getCurrentUser().then(user => {
-      if (user?.nombre) setUserName(user.nombre);
-      else if (user?.email) setUserName(user.email.split('@')[0]);
-    }).catch(() => {});
-  }, []);
+    loadProfile();
+    const unsubscribePrefs = LocalStorageManager.suscribirFavoritos?.(loadProfile);
+    const unsubscribeFocus = navigation?.addListener?.('focus', loadProfile);
+    return () => {
+      unsubscribePrefs?.();
+      unsubscribeFocus?.();
+    };
+  }, [loadProfile, navigation]);
 
   const hubOptions = [
     {
@@ -52,7 +75,7 @@ export default function MasScreen({ navigation }) {
     {
       id: 'history',
       title: 'Histórico',
-      subtitle: 'Desde 2023 (Panel Web)',
+      subtitle: 'Desde 1950 (Panel Web)',
       icon: 'time',
       color: Colors.accentOrange,
       route: 'HistorialWeb'
@@ -60,7 +83,7 @@ export default function MasScreen({ navigation }) {
     {
       id: 'calendar',
       title: 'Calendario',
-      subtitle: '24 Grandes Premios',
+      subtitle: 'Calendario de la temporada',
       icon: 'calendar',
       color: Colors.accentBlue,
       route: 'Calendario'
@@ -71,7 +94,7 @@ export default function MasScreen({ navigation }) {
       subtitle: 'Glosario, DRS y reglas',
       icon: 'book',
       color: Colors.accentGreen,
-      onPress: () => Alert.alert('F1 Básico', 'Guía rápida: DRS (Drag Reduction System) se abre en zonas designadas si estás a menos de 1.0s del auto que precede para favorecer adelantamientos.')
+      onPress: () => showAlert('F1 Básico', 'Guía rápida: DRS (Drag Reduction System) se abre en zonas designadas si estás a menos de 1.0s del auto que precede para favorecer adelantamientos.')
     }
   ];
 
@@ -80,6 +103,7 @@ export default function MasScreen({ navigation }) {
       <Header
         subtitle="CENTRO DE RECURSOS"
         title="Más"
+        userName={userName}
         onProfilePress={() => navigation.navigate('Perfil')}
       />
 
@@ -89,6 +113,7 @@ export default function MasScreen({ navigation }) {
           {hubOptions.map((item) => (
             <TouchableOpacity
               key={item.id}
+              accessibilityRole="button"
               style={styles.gridItem}
               onPress={() => item.route ? navigation.navigate(item.route) : item.onPress && item.onPress()}
               activeOpacity={0.8}
@@ -110,8 +135,9 @@ export default function MasScreen({ navigation }) {
         {NEWS_HEADLINES.map((news) => (
           <TouchableOpacity
             key={news.id}
+            accessibilityRole="button"
             style={styles.newsCard}
-            onPress={() => Alert.alert(news.title, `${news.subtitle}\n\nPublicado: ${news.time}`)}
+            onPress={() => showAlert(news.title, `${news.subtitle}\n\nPublicado: ${news.time}`)}
             activeOpacity={0.8}
           >
             <View style={styles.badgeRow}>
@@ -124,8 +150,9 @@ export default function MasScreen({ navigation }) {
         ))}
 
         <TouchableOpacity
+          accessibilityRole="button"
           style={styles.techExplainerCard}
-          onPress={() => Alert.alert('¿Qué es un Undercut?', 'Estrategia en la que un piloto para en boxes una o dos vueltas antes que su rival para rodar más rápido con gomas frescas y superarlo cuando este pare.')}
+          onPress={() => showAlert('¿Qué es un Undercut?', 'Estrategia en la que un piloto para en boxes una o dos vueltas antes que su rival para rodar más rápido con gomas frescas y superarlo cuando este pare.')}
           activeOpacity={0.8}
         >
           <Ionicons name="bulb-outline" size={20} color={Colors.accentYellow} style={{ marginRight: 10 }} />
@@ -181,7 +208,7 @@ const styles = StyleSheet.create({
   },
   itemSubtitle: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2,
   },
   sectionHeader: {
@@ -191,7 +218,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.8,
   },
@@ -211,12 +238,12 @@ const styles = StyleSheet.create({
   },
   newsCategory: {
     color: Colors.accentCyan,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
   },
   newsTime: {
     color: Colors.textMuted,
-    fontSize: 10,
+    fontSize: 12,
   },
   newsTitle: {
     color: Colors.textPrimary,
@@ -246,7 +273,7 @@ const styles = StyleSheet.create({
   },
   explainerSub: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2,
   },
 });

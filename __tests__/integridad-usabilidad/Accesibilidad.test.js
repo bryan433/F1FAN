@@ -67,7 +67,7 @@ const pilotoTarjeta = (extra = {}) => ({ ...pilotoJolpica, obtenerNombreCompleto
 
 // Cada escenario devuelve la raíz a analizar una vez cargados sus datos.
 const PANTALLAS = [
-  { nombre: 'Inicio', titulo: 'Hola, Diego', preparar: async () => { render(<HomeScreen navigation={navegacionFalsa()} />); await screen.findByText('GP de prueba'); } },
+  { nombre: 'Inicio', titulo: 'Hola, Aficionado', preparar: async () => { render(<HomeScreen navigation={navegacionFalsa()} />); await screen.findByText('GP de prueba'); } },
   { nombre: 'Calendario', titulo: 'Calendario', preparar: async () => { render(<CalendarioScreen navigation={navegacionFalsa()} />); await screen.findByText('GP de prueba'); } },
   { nombre: 'Clasificación (pilotos)', titulo: 'Clasificación', preparar: async () => { render(<ClasificacionScreen navigation={navegacionFalsa()} />); await screen.findByText('A. PRUEBA'); } },
   { nombre: 'Clasificación (constructores)', titulo: 'Clasificación', preparar: async () => { render(<ClasificacionScreen navigation={navegacionFalsa()} />); await screen.findByText('A. PRUEBA'); fireEvent.press(screen.getByText('CONSTRUCTORES')); } },
@@ -162,8 +162,8 @@ describe('Estructura y anuncios', () => {
 
   // DEFECTO: los errores de Clasificación (ClasificacionScreen.js:120 y :145), Comparador (ComparadorScreen.js:105) y Favoritos (FavoritosScreen.js:129) son Text sin rol alert ni región dinámica.
   test.each([
-    ['Clasificación (tabla)', () => <ClasificacionScreen navigation={navegacionFalsa()} />, 'Pilotos: No se pudo actualizar (Jolpica HTTP 503).'],
-    ['Clasificación (temporada inválida)', () => <ClasificacionScreen navigation={navegacionFalsa()} route={{ params: { season: 'abc' } }} />, 'No se pudo consultar la clasificación: Temporada no válida.'],
+    ['Clasificación (tabla)', () => <ClasificacionScreen navigation={navegacionFalsa()} />, 'No se pudo actualizar. Los datos no están disponibles.'],
+    ['Clasificación (temporada inválida)', () => <ClasificacionScreen navigation={navegacionFalsa()} route={{ params: { season: 'abc' } }} />, 'No se pudo actualizar. Los datos no están disponibles.'],
     ['Comparador', () => <ComparadorScreen navigation={navegacionFalsa()} route={{ params: {} }} />, /^No se pudo actualizar la comparación/],
     ['Favoritos', () => <FavoritosScreen navigation={navegacionFalsa()} />, 'No se pudo actualizar la información de clasificación. Tus favoritos guardados se conservan.'],
   ])('%s: el mensaje de error se anuncia (rol alert o región dinámica)', async (_nombre, crear, mensaje) => {

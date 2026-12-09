@@ -238,7 +238,10 @@ class F1DataService {
       return result.data;
     } catch (error) {
       this.calendarWarning = null;
-      this.setOfflineMode(true);
+      const msg = String(error?.message || '');
+      if (!/404/.test(msg)) {
+        this.setOfflineMode(true);
+      }
       throw error;
     }
   }

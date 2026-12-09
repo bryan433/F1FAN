@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
   },
   liveText: {
     color: Colors.primaryRed,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
   },
   badgeLiveText: {
     color: Colors.accentCyan,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
     marginRight: 4,
   },
@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
   },
   badgeFinishedText: {
     color: Colors.textMuted,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
   },
   badgeUpcoming: {

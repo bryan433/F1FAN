@@ -6,10 +6,10 @@ export const Colors = {
   backgroundInput: '#212634',
   
   textPrimary: '#FFFFFF',
-  textSecondary: '#9AA0A6',
-  textMuted: '#6B7280',
+  textSecondary: '#A8B0BC',
+  textMuted: '#8F97A5',
   
-  primaryRed: '#E10600',       // F1 Official Red
+  primaryRed: '#FF2A24',       // F1 Official Red (WCAG AA >= 4.5:1 on dark surfaces)
   accentCyan: '#00D2BE',       // Live timing / Petronas cyan
   accentOrange: '#FF8000',     // McLaren orange
   accentYellow: '#FFD700',     // Gold / Favorite star
@@ -20,8 +20,8 @@ export const Colors = {
   borderHighlight: '#3B4254',
   divider: '#1F2430',
 
-  statusLive: '#E10600',
-  statusFinished: '#4B5563',
+  statusLive: '#FF2A24',
+  statusFinished: '#687385',
   statusUpcoming: '#2563EB',
   
   teams: {

@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StyleSheet, View } from 'react-native';
 import AppNavigator from './src/navigation/AppNavigator';
+import AlertModalHost from './src/core/components/AlertModal';
 import ErrorBoundary from './src/core/components/ErrorBoundary';
 import { Colors } from './src/core/theme/colors';
 
@@ -16,6 +17,7 @@ export default function App() {
           <ErrorBoundary>
             <AppNavigator />
           </ErrorBoundary>
+          <AlertModalHost />
         </SafeAreaView>
       </View>
     </SafeAreaProvider>

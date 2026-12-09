@@ -98,13 +98,13 @@ describe('Transiciones carga → datos → error', () => {
     await screen.findByText('A. PRUEBA');
     await AsyncStorage.clear();
     global.fetch = jest.fn(async () => respuestaHttp(503));
-    fireEvent.press(screen.getByText('Reintentar / Actualizar'));
-    await screen.findByText('Pilotos: No se pudo actualizar (Jolpica HTTP 503).');
+    fireEvent.press(screen.getByRole('button', { name: 'Actualizar clasificación' }));
+    await screen.findByText('No se pudo actualizar. Los datos no están disponibles.');
     expect(screen.queryByText('A. PRUEBA')).toBeNull();
     expect(screen.queryByText('125.5')).toBeNull();
 
     global.fetch = crearServidor();
-    fireEvent.press(screen.getByText('Reintentar / Actualizar'));
+    fireEvent.press(screen.getByRole('button', { name: 'Actualizar clasificación' }));
     await screen.findByText('A. PRUEBA');
     expect(screen.queryByText(/No se pudo actualizar/)).toBeNull();
   });
@@ -211,7 +211,7 @@ describe('Solicitudes superpuestas: prevalece la última', () => {
   test.each([
     ['Inicio', HomeScreen],
     ['Calendario', CalendarioScreen],
-  ])('%s: si dos actualizaciones se solapan, la respuesta tardía de la primera no reemplaza a la segunda', async (_nombre, Pantalla) => {
+  ])('%s: si dos actualizaciones se solapan, comparten la consulta en curso y cierran el indicador', async (_nombre, Pantalla) => {
     render(<Pantalla navigation={navegacionFalsa()} />);
     await screen.findByText('GP de prueba');
     await AsyncStorage.removeItem(`${CLAVES.cache}jolpica_v1_calendar_2026`);
@@ -222,16 +222,11 @@ describe('Solicitudes superpuestas: prevalece la última', () => {
     await act(async () => { primera = refrescar(); });
     await waitFor(() => expect(pendientes).toHaveLength(1));
     await act(async () => { segunda = refrescar(); });
-    await waitFor(() => expect(pendientes).toHaveLength(2));
+    expect(pendientes).toHaveLength(1);
 
     await act(async () => {
-      pendientes[1].resolver(okResponse(raceResponse([calendarRace({ raceName: 'GP más reciente' })])));
-      await segunda;
-    });
-    expect(screen.getByText('GP más reciente')).toBeTruthy();
-    await act(async () => {
-      pendientes[0].resolver(okResponse(raceResponse([calendarRace({ raceName: 'GP obsoleto' })])));
-      await primera;
+      pendientes[0].resolver(okResponse(raceResponse([calendarRace({ raceName: 'GP más reciente' })])));
+      await Promise.all([primera, segunda]);
     });
     expect(screen.getByText('GP más reciente')).toBeTruthy();
     expect(screen.queryByText('GP obsoleto')).toBeNull();

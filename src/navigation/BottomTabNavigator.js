@@ -27,7 +27,7 @@ export default function BottomTabNavigator() {
         tabBarActiveTintColor: Colors.primaryRed,
         tabBarInactiveTintColor: Colors.textMuted,
         tabBarLabelStyle: {
-          fontSize: 10,
+          fontSize: 12,
           fontWeight: '700',
         },
         tabBarIcon: ({ focused, color, size }) => {

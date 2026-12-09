@@ -1,9 +1,24 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, Modal, TextInput, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Modal, TextInput, ActivityIndicator } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
 import LocalStorageManager from '../../../core/storage/LocalStorageManager';
 import AuthService from '../../../core/services/AuthService';
+import { showAlert } from '../../../core/utils/alert';
 import { Ionicons } from '@expo/vector-icons';
+
+function isRoundWatched(watchedList, roundNum, seasonStr) {
+  const targetRound = String(roundNum);
+  return watchedList.some(id => {
+    const str = String(id).trim();
+    const parts = str.split(':');
+    if (parts.length >= 2) {
+      const roundPart = parts[parts.length - 1];
+      const yearPart = parts[parts.length - 2];
+      return roundPart === targetRound && (!/^\d{4}$/.test(yearPart) || yearPart === seasonStr);
+    }
+    return str === targetRound;
+  });
+}
 
 export default function PerfilScreen({ navigation }) {
   const [settings, setSettings] = useState({
@@ -13,16 +28,18 @@ export default function PerfilScreen({ navigation }) {
     horaChilenaActivada: true,
   });
   const [user, setUser] = useState({
-    nombre: 'Diego Morales',
+    nombre: 'Aficionado F1',
     email: null,
     isGuest: true,
-    tag: '@diegof1',
+    tag: '@f1fan',
     carrerasVistas: 0,
     polesAcertadas: 0,
     aniosFan: 0
   });
   const [favoritesStats, setFavoritesStats] = useState({ drivers: 0, teams: 0 });
   const [watchedRaces, setWatchedRaces] = useState([]);
+  const currentSeason = String(new Date().getFullYear());
+  const [totalRounds, setTotalRounds] = useState(24);
 
   // Estado del modal de autenticación con Supabase
   const [modalVisible, setModalVisible] = useState(false);
@@ -30,6 +47,7 @@ export default function PerfilScreen({ navigation }) {
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [nombreInput, setNombreInput] = useState('');
+  const [authError, setAuthError] = useState(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [syncLoading, setSyncLoading] = useState(false);
 
@@ -52,18 +70,22 @@ export default function PerfilScreen({ navigation }) {
       }));
     }
     try {
-      const [records, teams, watched] = await Promise.all([
+      const [records, teams, watched, cachedCal] = await Promise.all([
         LocalStorageManager.obtenerDetalleFavoritos(),
         LocalStorageManager.obtenerEscuderiasFavoritas().catch(() => []),
         LocalStorageManager.obtenerCarrerasVistas().catch(() => []),
+        LocalStorageManager.obtenerEntradaCache?.(`jolpica_v1_calendar_${currentSeason}`).catch(() => null),
       ]);
       setFavoritesStats({
         drivers: Array.isArray(records) ? records.length : 0,
         teams: Array.isArray(teams) ? teams.length : 0
       });
       setWatchedRaces(Array.isArray(watched) ? watched : []);
+      if (Array.isArray(cachedCal?.data) && cachedCal.data.length > 0) {
+        setTotalRounds(cachedCal.data.length);
+      }
     } catch {}
-  }, []);
+  }, [currentSeason]);
 
   useEffect(() => {
     loadData();
@@ -76,18 +98,26 @@ export default function PerfilScreen({ navigation }) {
   }, [loadData, navigation]);
 
   const handleAuthSubmit = async () => {
+    setAuthError(null);
     if (!emailInput.trim() || !passwordInput.trim()) {
-      Alert.alert('Datos requeridos', 'Por favor ingresa correo y contraseña.');
+      const msg = 'Por favor ingresa correo y contraseña.';
+      setAuthError(msg);
+      showAlert('Datos requeridos', msg);
       return;
     }
     setAuthLoading(true);
     try {
       if (isRegister) {
-        await AuthService.signUp(emailInput.trim(), passwordInput, nombreInput.trim() || undefined);
-        Alert.alert('Cuenta creada', 'Te has registrado con éxito en Supabase.');
+        const res = await AuthService.signUp(emailInput.trim(), passwordInput, nombreInput.trim() || undefined);
+        if (res?.requiresConfirmation) {
+          setIsRegister(false);
+          showAlert('Revisa tu correo', 'Cuenta creada. Confirma tu correo electrónico antes de iniciar sesión.');
+          return;
+        }
+        showAlert('Cuenta creada', 'Te has registrado con éxito en Supabase.');
       } else {
         await AuthService.login(emailInput.trim(), passwordInput);
-        Alert.alert('Sesión iniciada', 'Bienvenido a F1Fan.');
+        showAlert('Sesión iniciada', 'Bienvenido a F1Fan.');
       }
       const updatedUser = await AuthService.getCurrentUser();
       if (updatedUser) {
@@ -95,15 +125,20 @@ export default function PerfilScreen({ navigation }) {
           ...prev,
           nombre: updatedUser.nombre || emailInput.split('@')[0],
           email: updatedUser.email,
-          isGuest: false
+          tag: updatedUser.tag || prev.tag,
+          isGuest: Boolean(updatedUser.isGuest),
         }));
       }
+      await loadData();
       setModalVisible(false);
       setEmailInput('');
       setPasswordInput('');
       setNombreInput('');
+      setAuthError(null);
     } catch (err) {
-      Alert.alert('Error de autenticación', err.message || 'No se pudo completar la operación.');
+      const msg = err.message || 'No se pudo completar la operación.';
+      setAuthError(msg);
+      showAlert('Error de autenticación', msg);
     } finally {
       setAuthLoading(false);
     }
@@ -115,9 +150,10 @@ export default function PerfilScreen({ navigation }) {
       ...prev,
       nombre: 'Aficionado F1',
       email: null,
+      tag: '@aficionadof1',
       isGuest: true
     }));
-    Alert.alert('Sesión cerrada', 'Ahora estás en modo invitado local.');
+    showAlert('Sesión cerrada', 'Ahora estás en modo invitado local.');
   };
 
   const handleSyncCloud = async () => {
@@ -125,12 +161,13 @@ export default function PerfilScreen({ navigation }) {
     try {
       const res = await AuthService.sincronizarFavoritosConSupabase();
       if (res.ok) {
-        Alert.alert('Sincronización exitosa ☁️', `Tus favoritos están respaldados en Supabase (${res.count} elementos sincronizados).`);
+        await loadData();
+        showAlert('Sincronización exitosa ☁️', `Tus favoritos están respaldados en Supabase (${res.count} elementos sincronizados).`);
       } else {
-        Alert.alert('Aviso', res.error || 'Inicia sesión para sincronizar.');
+        showAlert('Aviso', res.error || 'Inicia sesión para sincronizar.');
       }
     } catch (err) {
-      Alert.alert('Error', err.message || 'Fallo de sincronización.');
+      showAlert('Error', err.message || 'Fallo de sincronización.');
     } finally {
       setSyncLoading(false);
     }
@@ -143,7 +180,7 @@ export default function PerfilScreen({ navigation }) {
     setSettings(prev => ({ ...prev, [key]: value }));
     if (await LocalStorageManager.guardarAjustes({ [key]: value })) return;
     setSettings(prev => ({ ...prev, [key]: previous }));
-    Alert.alert('No se pudo guardar el ajuste', 'Se mantuvo el valor anterior. Inténtalo de nuevo.');
+    showAlert('No se pudo guardar el ajuste', 'Se mantuvo el valor anterior. Inténtalo de nuevo.');
   };
 
   const handleToggle = key => saveSetting(key, !settings[key]);
@@ -158,7 +195,7 @@ export default function PerfilScreen({ navigation }) {
 
   const handleSaveLocalProfile = async () => {
     if (!editName.trim()) {
-      Alert.alert('Nombre requerido', 'Ingresa tu nombre o apodo.');
+      showAlert('Nombre requerido', 'Ingresa tu nombre o apodo.');
       return;
     }
     const cleanTag = editTag.trim() ? `@${editTag.trim().replace(/^@/, '')}` : (user.tag || '@aficionadof1');
@@ -172,7 +209,7 @@ export default function PerfilScreen({ navigation }) {
       tag: cleanTag,
     }));
     setEditProfileVisible(false);
-    Alert.alert('Perfil actualizado', `Guardado como ${editName.trim()}.`);
+    showAlert('Perfil actualizado', `Guardado como ${editName.trim()}.`);
   };
 
   const initials = (user.nombre || 'Fan')
@@ -189,7 +226,7 @@ export default function PerfilScreen({ navigation }) {
           style={styles.backButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={22} color={Colors.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.navTitle}>Perfil & Ajustes</Text>
+        <Text accessibilityRole="header" style={styles.navTitle}>Perfil & Ajustes</Text>
         <View style={{ width: 40 }} />
       </View>
 
@@ -205,6 +242,7 @@ export default function PerfilScreen({ navigation }) {
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Editar nombre de aficionado"
+                hitSlop={{ top: 9, bottom: 9, left: 9, right: 9 }}
                 style={styles.editNameBtn}
                 onPress={handleOpenEditProfile}
               >
@@ -228,6 +266,7 @@ export default function PerfilScreen({ navigation }) {
           {user.email ? (
             <View style={styles.authButtonsRow}>
               <TouchableOpacity
+                accessibilityRole="button"
                 style={[styles.btnAction, styles.btnSync]}
                 onPress={handleSyncCloud}
                 disabled={syncLoading}
@@ -242,6 +281,7 @@ export default function PerfilScreen({ navigation }) {
                 )}
               </TouchableOpacity>
               <TouchableOpacity
+                accessibilityRole="button"
                 style={[styles.btnAction, styles.btnLogout]}
                 onPress={handleLogout}
               >
@@ -251,8 +291,9 @@ export default function PerfilScreen({ navigation }) {
             </View>
           ) : (
             <TouchableOpacity
+              accessibilityRole="button"
               style={styles.btnLoginModal}
-              onPress={() => { setIsRegister(false); setModalVisible(true); }}
+              onPress={() => { setAuthError(null); setIsRegister(false); setModalVisible(true); }}
             >
               <Ionicons name="cloud-outline" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
               <Text style={styles.btnLoginModalText}>Iniciar Sesión / Cuenta en Supabase</Text>
@@ -280,16 +321,18 @@ export default function PerfilScreen({ navigation }) {
           </View>
         </View>
 
-        {/* Actividad en Temporada 2026 conectada a carreras vistas */}
+        {/* Actividad en Temporada conectada a carreras vistas */}
         <View style={styles.activityCard}>
           <View style={styles.activityHeaderRow}>
-            <Text style={styles.cardHeading}>PROGRESO EN EL CAMPEONATO 2026</Text>
-            <Text style={styles.activityProgressText}>{watchedRaces.length} de 24 seguidas</Text>
+            <Text style={styles.cardHeading}>PROGRESO EN EL CAMPEONATO {currentSeason}</Text>
+            <Text style={styles.activityProgressText}>
+              {Array.from({ length: totalRounds }).filter((_, idx) => isRoundWatched(watchedRaces, idx + 1, currentSeason)).length} de {totalRounds} seguidas
+            </Text>
           </View>
           <View style={styles.barsContainer}>
-            {Array.from({ length: 24 }).map((_, i) => {
+            {Array.from({ length: totalRounds }).map((_, i) => {
               const roundNum = i + 1;
-              const isWatched = watchedRaces.some(id => id.includes(`:${roundNum}`) || id.endsWith(String(roundNum)));
+              const isWatched = isRoundWatched(watchedRaces, roundNum, currentSeason);
               return (
                 <View key={i} style={styles.barCol}>
                   <View
@@ -361,7 +404,12 @@ export default function PerfilScreen({ navigation }) {
             />
           </View>
 
-          <TouchableOpacity style={[styles.settingRow, { borderBottomWidth: 0 }]} onPress={handleToggleUnits}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Unidades de Velocidad"
+            style={[styles.settingRow, { borderBottomWidth: 0 }]}
+            onPress={handleToggleUnits}
+          >
             <View style={styles.settingInfo}>
               <Text style={styles.settingName}>Unidades de Velocidad</Text>
               <Text style={styles.settingDesc}>Sistema de medición para telemetría y live</Text>
@@ -412,7 +460,7 @@ export default function PerfilScreen({ navigation }) {
             <View style={styles.modalSegmentContainer}>
               <TouchableOpacity
                 style={[styles.modalSegmentTab, !isRegister && styles.modalSegmentTabActive]}
-                onPress={() => setIsRegister(false)}
+                onPress={() => { setAuthError(null); setIsRegister(false); }}
                 activeOpacity={0.8}
               >
                 <Ionicons
@@ -427,7 +475,7 @@ export default function PerfilScreen({ navigation }) {
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.modalSegmentTab, isRegister && styles.modalSegmentTabActive]}
-                onPress={() => setIsRegister(true)}
+                onPress={() => { setAuthError(null); setIsRegister(true); }}
                 activeOpacity={0.8}
               >
                 <Ionicons
@@ -481,6 +529,13 @@ export default function PerfilScreen({ navigation }) {
                 secureTextEntry={true}
               />
             </View>
+
+            {authError ? (
+              <View accessibilityRole="alert" style={styles.modalErrorBox}>
+                <Ionicons name="alert-circle" size={15} color={Colors.primaryRed} style={{ marginRight: 6 }} />
+                <Text style={styles.modalErrorText}>{authError}</Text>
+              </View>
+            ) : null}
 
             <TouchableOpacity
               style={styles.modalSubmitButton}
@@ -605,6 +660,10 @@ const styles = StyleSheet.create({
   },
   backButton: {
     padding: 6,
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   navTitle: {
     color: Colors.textPrimary,
@@ -696,7 +755,7 @@ const styles = StyleSheet.create({
   },
   metricLbl: {
     color: Colors.textMuted,
-    fontSize: 8,
+    fontSize: 12,
     fontWeight: '800',
     marginTop: 4,
   },
@@ -711,7 +770,7 @@ const styles = StyleSheet.create({
   },
   cardHeading: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.8,
   },
@@ -723,7 +782,7 @@ const styles = StyleSheet.create({
   },
   activityProgressText: {
     color: Colors.accentCyan,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   barsContainer: {
@@ -745,7 +804,7 @@ const styles = StyleSheet.create({
   },
   barLabel: {
     color: Colors.textMuted,
-    fontSize: 8,
+    fontSize: 12,
     marginTop: 6,
   },
   sectionHeader: {
@@ -755,7 +814,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.8,
   },
@@ -786,7 +845,7 @@ const styles = StyleSheet.create({
   },
   settingDesc: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2,
   },
   unitBadge: {
@@ -815,7 +874,7 @@ const styles = StyleSheet.create({
   },
   statusText: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
   },
   authActionContainer: {
@@ -860,6 +919,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: Colors.primaryRed,
     paddingVertical: 12,
+    minHeight: 44,
     borderRadius: 10,
     shadowColor: Colors.primaryRed,
     shadowOffset: { width: 0, height: 4 },
@@ -989,6 +1049,23 @@ const styles = StyleSheet.create({
     fontSize: 13,
     paddingVertical: 0,
   },
+  modalErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(225, 6, 0, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(225, 6, 0, 0.45)',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  modalErrorText: {
+    flex: 1,
+    color: '#FCA5A5',
+    fontSize: 12,
+    fontWeight: '600',
+  },
   modalSubmitButton: {
     backgroundColor: Colors.primaryRed,
     paddingVertical: 12,
@@ -1033,7 +1110,7 @@ const styles = StyleSheet.create({
   },
   modalSecurityText: {
     color: Colors.textMuted,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
   },
 });

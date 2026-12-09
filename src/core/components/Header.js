@@ -1,19 +1,36 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Colors } from '../theme/colors';
-import { Ionicons } from '@expo/vector-icons';
 
-export default function Header({ title, subtitle, showProfile = true, onProfilePress }) {
+function computeInitials(userName, explicitInitials) {
+  if (explicitInitials) return String(explicitInitials).slice(0, 2).toUpperCase();
+  const clean = String(userName || '').trim();
+  if (!clean) return 'F1';
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  return clean.slice(0, 2).toUpperCase();
+}
+
+export default function Header({ title, subtitle, showProfile = true, onProfilePress, userName, initials }) {
+  const avatarLabel = computeInitials(userName, initials);
+
   return (
     <View style={styles.container}>
       <View style={styles.textContainer}>
         {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-        <Text style={styles.title}>{title || 'F1FAN'}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{title || 'F1FAN'}</Text>
       </View>
       {showProfile ? (
-        <TouchableOpacity style={styles.avatarButton} onPress={onProfilePress} activeOpacity={0.8}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Abrir perfil de usuario"
+          style={styles.avatarButton}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          onPress={onProfilePress}
+          activeOpacity={0.8}
+        >
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>DM</Text>
+            <Text style={styles.avatarText}>{avatarLabel}</Text>
           </View>
         </TouchableOpacity>
       ) : null}
@@ -66,4 +83,3 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 });
-

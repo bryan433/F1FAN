@@ -294,7 +294,7 @@ const styles = StyleSheet.create({
   },
   trackName: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.8,
   },
@@ -306,7 +306,7 @@ const styles = StyleSheet.create({
   },
   statusText: {
     color: Colors.primaryRed,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
   },
   demoBadge: {
@@ -336,7 +336,7 @@ const styles = StyleSheet.create({
   },
   cornerText: {
     color: Colors.textMuted,
-    fontSize: 8,
+    fontSize: 12,
     fontWeight: '700',
   },
   carMarker: {
@@ -358,12 +358,12 @@ const styles = StyleSheet.create({
   },
   carCode: {
     color: '#000000',
-    fontSize: 8,
+    fontSize: 12,
     fontWeight: '900',
   },
   carCodeFav: {
     color: '#000000',
-    fontSize: 8,
+    fontSize: 12,
     fontWeight: '900',
   },
   legendRow: {
@@ -386,7 +386,7 @@ const styles = StyleSheet.create({
   },
   legendText: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
   },
   // ---- Trazado real (OpenF1) ----

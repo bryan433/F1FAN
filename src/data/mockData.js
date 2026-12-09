@@ -234,8 +234,8 @@ export const NEWS_HEADLINES = [
 ];
 
 export const USER_PROFILE_MOCK = {
-  nombre: 'Diego Morales',
-  tag: '@diegof1',
+  nombre: 'Aficionado F1',
+  tag: '@f1fan',
   carrerasVistas: 47,
   polesAcertadas: 12,
   aniosFan: 9,

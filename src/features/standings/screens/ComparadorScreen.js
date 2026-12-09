@@ -5,6 +5,14 @@ import F1DataService from '../../../core/services/F1DataService';
 import LoadingScreen from '../../../core/components/LoadingScreen';
 import { Ionicons } from '@expo/vector-icons';
 
+function friendlyError(msg) {
+  const text = String(msg || '').trim();
+  if (/network request failed|failed to fetch|timeout|aborted|unexpected token/i.test(text)) {
+    return 'No se pudo conectar con el servidor.';
+  }
+  return text || 'Error al consultar datos.';
+}
+
 export default function ComparadorScreen({ navigation, route }) {
   const season = route?.params?.season;
   const [table, setTable] = useState(null);
@@ -94,10 +102,10 @@ export default function ComparadorScreen({ navigation, route }) {
   return (
     <View style={styles.container}>
       <View style={styles.navBar}>
-        <TouchableOpacity accessibilityLabel="Volver" style={styles.backButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Volver" style={styles.backButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={22} color={Colors.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.navTitle}>Comparador Estadístico</Text>
+        <Text accessibilityRole="header" style={styles.navTitle}>Comparador Estadístico</Text>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Intercambiar pilotos" disabled={loading || !driverA || !driverB} style={styles.swapBtn} onPress={swapDrivers}>
           <Ionicons name="swap-horizontal" size={18} color={Colors.textPrimary} />
         </TouchableOpacity>
@@ -107,7 +115,7 @@ export default function ComparadorScreen({ navigation, route }) {
           <Text style={styles.cardHeader}>TEMPORADA {selectedSeason ?? season ?? 'ACTUAL'} • CARA A CARA</Text>
           {table?.origin && <Text style={styles.cardHeader}>Fuente: Jolpica · {table.origin === 'api' ? 'API' : table.origin === 'cache' ? 'caché local' : 'última copia guardada'} · ronda {table.round ?? 'no disponible'}</Text>}
           {table?.warning && <Text style={styles.teamSub}>{table.warning}</Text>}
-          {(error || table?.error) && <Text style={styles.teamSub}>No se pudo actualizar la comparación: {error || table.error}</Text>}
+          {(error || table?.error) && <Text accessibilityRole="alert" style={styles.teamSub}>No se pudo actualizar la comparación: {friendlyError(error || table.error)}</Text>}
           {driverA && driverB ? <>
             <View style={styles.versusContainer}>
               {driverHeading(driverA, 'left')}
@@ -150,7 +158,7 @@ export default function ComparadorScreen({ navigation, route }) {
               <Text style={styles.changeBtnText}>INTERCAMBIAR PILOTOS</Text>
             </TouchableOpacity>
           </> : <Text style={styles.teamSub}>Se necesitan al menos dos pilotos con clasificación disponible para comparar.</Text>}
-          <TouchableOpacity style={styles.changeBtn} onPress={() => setAttempt(value => value + 1)}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Reintentar" style={styles.changeBtn} onPress={() => setAttempt(value => value + 1)}>
             <Text style={styles.changeBtnText}>Reintentar / Actualizar</Text>
           </TouchableOpacity>
         </ScrollView>
@@ -177,6 +185,10 @@ const styles = StyleSheet.create({
   },
   backButton: {
     padding: 6,
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   navTitle: {
     color: Colors.textPrimary,
@@ -185,6 +197,10 @@ const styles = StyleSheet.create({
   },
   swapBtn: {
     padding: 6,
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
     borderRadius: 6,
     backgroundColor: Colors.backgroundCardElevated,
   },
@@ -219,7 +235,10 @@ const styles = StyleSheet.create({
   selectButton: {
     marginTop: 12,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 11,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
     borderRadius: 8,
     backgroundColor: Colors.backgroundCardElevated,
     borderWidth: 1,
@@ -227,13 +246,15 @@ const styles = StyleSheet.create({
   },
   selectButtonText: {
     color: Colors.textPrimary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
   driverOption: {
     paddingVertical: 14,
     paddingHorizontal: 12,
+    minHeight: 44,
+    justifyContent: 'center',
     borderBottomWidth: 1,
     borderBottomColor: Colors.divider,
     borderRadius: 8,
@@ -263,7 +284,7 @@ const styles = StyleSheet.create({
   },
   teamSub: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 3,
     textAlign: 'center',
   },
@@ -298,7 +319,7 @@ const styles = StyleSheet.create({
   },
   cardHeader: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.8,
     marginBottom: 16,
@@ -342,7 +363,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 6,
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.6,
   },
@@ -385,7 +406,7 @@ const styles = StyleSheet.create({
   },
   chartTitle: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
   },
   chartSub: {
@@ -434,7 +455,7 @@ const styles = StyleSheet.create({
   },
   legendText: {
     color: Colors.textPrimary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   changeBtn: {
@@ -444,7 +465,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primaryRed,
     marginHorizontal: 16,
     marginTop: 16,
-    paddingVertical: 12,
+    paddingVertical: 13,
+    minHeight: 44,
     borderRadius: 10,
   },
   changeBtnText: {

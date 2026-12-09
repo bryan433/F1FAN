@@ -7,7 +7,7 @@ export default function OfflineBanner({ visible = false, message = 'Modo sin con
   if (!visible) return null;
 
   return (
-    <View style={styles.banner}>
+    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.banner}>
       <Ionicons name="cloud-offline" size={16} color="#FFB020" style={styles.icon} />
       <Text style={styles.text}>{message}</Text>
     </View>

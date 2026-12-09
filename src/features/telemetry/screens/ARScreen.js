@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
 import TrackMap from '../components/TrackMap';
 import PressableScale from '../../../core/components/PressableScale';
 import { getTrackOutline, TRACK_PROGRESS } from '../../../core/services/OpenF1TrackService';
+import { showAlert } from '../../../core/utils/alert';
 
 // Pasos visibles mientras se arma el trazado real (los informa getTrackOutline con onProgress).
 export const PASOS_TRAZADO = [
@@ -94,10 +95,10 @@ export default function ARScreen({ navigation, route }) {
   const handleRecordClip = () => {
     setIsRecording(!isRecording);
     if (!isRecording) {
-      Alert.alert('Grabación simulada', 'Demostración de grabación: no se genera ni guarda un video real.');
+      showAlert('Grabación simulada', 'Demostración de grabación: no se genera ni guarda un video real.');
       recordTimer.current = setTimeout(() => {
         setIsRecording(false);
-        Alert.alert('Simulación finalizada', 'La demostración no ha grabado ni guardado archivos.');
+        showAlert('Simulación finalizada', 'La demostración no ha grabado ni guardado archivos.');
       }, 3000);
     }
   };
@@ -483,6 +484,10 @@ const styles = StyleSheet.create({
   },
   closeBtn: {
     padding: 8,
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
     borderRadius: 8,
     backgroundColor: 'rgba(255, 255, 255, 0.1)',
   },
@@ -534,7 +539,7 @@ const styles = StyleSheet.create({
   },
   scaleLabel: {
     color: Colors.textMuted,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.8,
     marginBottom: 10,
@@ -549,7 +554,9 @@ const styles = StyleSheet.create({
   scalePill: {
     backgroundColor: Colors.backgroundDark,
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 11,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -606,7 +613,7 @@ const styles = StyleSheet.create({
   },
   arLiveText: {
     color: Colors.accentCyan,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '900',
   },
   miniTower: {
@@ -628,7 +635,7 @@ const styles = StyleSheet.create({
   },
   miniGap: {
     color: Colors.textSecondary,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
   },
   tableTrackCanvas: {
@@ -677,7 +684,7 @@ const styles = StyleSheet.create({
   },
   arSpeedUnit: {
     color: Colors.textMuted,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
   },
   bottomControls: {
@@ -696,7 +703,9 @@ const styles = StyleSheet.create({
   },
   modeTab: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 11,
+    minHeight: 44,
+    justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 6,
   },
@@ -705,7 +714,7 @@ const styles = StyleSheet.create({
   },
   modeTabText: {
     color: Colors.textMuted,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
   },
   modeTabTextActive: {
@@ -717,6 +726,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: Colors.primaryRed,
     paddingVertical: 12,
+    minHeight: 44,
     borderRadius: 8,
   },
   recordBtnActive: {

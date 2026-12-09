@@ -149,14 +149,14 @@ async function abrirApp() {
 describe('Navegación real con AppNavigator', () => {
   test('la pestaña inicial es Inicio: muestra su contenido y figura como seleccionada', async () => {
     await abrirApp();
-    expect(screen.getByText('Hola, Diego')).toBeTruthy();
+    expect(screen.getByText('Hola, Aficionado')).toBeTruthy();
     expect(pestana('Inicio').props.accessibilityState).toEqual(expect.objectContaining({ selected: true }));
     expect(NOMBRES_TABS.filter(n => n !== 'Inicio').map(n => pestana(n).props.accessibilityState?.selected)).toEqual(NOMBRES_TABS.slice(1).map(() => false));
   });
 
   test('cambiar de pestaña muestra cada pantalla registrada y actualiza la selección', async () => {
     await abrirApp();
-    const contenido = { 'En Vivo': 'DEMOSTRACIÓN • MARINA BAY', Tablas: 'Clasificación', Calendario: 'Registro Histórico', 'Más': 'CENTRO DE RECURSOS', Inicio: 'Hola, Diego' };
+    const contenido = { 'En Vivo': 'DEMOSTRACIÓN • MARINA BAY', Tablas: 'Clasificación', Calendario: 'Registro Histórico', 'Más': 'CENTRO DE RECURSOS', Inicio: 'Hola, Aficionado' };
     for (const [nombre, texto] of Object.entries(contenido)) {
       fireEvent.press(pestana(nombre));
       expect(await screen.findByText(texto)).toBeTruthy();
@@ -257,12 +257,15 @@ describe('Parámetros ausentes o inválidos', () => {
       .toEqual({ identidadInventada: '', favoritosGuardados: [] });
   });
 
-  test.each([
-    ['Clasificación', ClasificacionScreen, /No se pudo consultar la clasificación: Temporada no válida\./],
-    ['Comparador', ComparadorScreen, /No se pudo actualizar la comparación: Temporada no válida\./],
-  ])('%s con una temporada inválida informa el error sin consultar la red ni mostrar participantes', async (_nombre, Pantalla, mensaje) => {
-    render(<Pantalla navigation={navegacionFalsa()} route={{ params: { season: 'abc' } }} />);
-    expect(await screen.findByText(mensaje)).toBeTruthy();
+  test('Clasificación descarta una temporada inicial inválida sin consultar esa ruta', async () => {
+    render(<ClasificacionScreen navigation={navegacionFalsa()} route={{ params: { season: 'abc' } }} />);
+    expect(await screen.findByText('CAMPEONATO MUNDIAL 2026')).toBeTruthy();
+    expect(global.fetch.mock.calls.some(([url]) => String(url).includes('/abc'))).toBe(false);
+  });
+
+  test('Comparador con una temporada inválida informa el error sin consultar la red ni mostrar participantes', async () => {
+    render(<ComparadorScreen navigation={navegacionFalsa()} route={{ params: { season: 'abc' } }} />);
+    expect(await screen.findByText(/No se pudo actualizar la comparación: Temporada no válida\./)).toBeTruthy();
     expect(global.fetch).not.toHaveBeenCalled();
     expect(screen.queryByText(/PRUEBA|PTS/)).toBeNull();
   });

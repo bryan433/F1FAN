@@ -20,14 +20,29 @@ export default function HistorialWebScreen({ navigation }) {
   const [seasonsAttempt, setSeasonsAttempt] = useState(0);
   const [racesAttempt, setRacesAttempt] = useState(0);
   const [preferenceWarning, setPreferenceWarning] = useState(null);
+  const [avoidSpoilers, setAvoidSpoilers] = useState(false);
+  const [spoilersRevealed, setSpoilersRevealed] = useState(false);
   const savedSeasonRead = useRef(null);
   const mounted = useRef(false);
   const saveRequest = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; saveRequest.current += 1; };
-  }, []);
+    const syncSettings = () => {
+      LocalStorageManager.obtenerAjustes?.()
+        .then(s => { if (mounted.current) setAvoidSpoilers(Boolean(s?.evitarSpoilers)); })
+        .catch(() => {});
+    };
+    syncSettings();
+    const unsub = LocalStorageManager.suscribirFavoritos?.(syncSettings);
+    const unsubFocus = navigation?.addListener?.('focus', syncSettings);
+    return () => {
+      mounted.current = false;
+      saveRequest.current += 1;
+      unsub?.();
+      unsubFocus?.();
+    };
+  }, [navigation]);
 
   useEffect(() => {
     let active = true;
@@ -111,7 +126,7 @@ export default function HistorialWebScreen({ navigation }) {
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Volver" style={styles.backButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={22} color={Colors.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.navTitle}>Historial Multiplataforma (Web & Móvil)</Text>
+        <Text accessibilityRole="header" style={styles.navTitle}>Historial Multiplataforma (Web & Móvil)</Text>
         <View style={{ width: 40 }} />
       </View>
 
@@ -144,7 +159,12 @@ export default function HistorialWebScreen({ navigation }) {
             onChangeText={setSearchQuery}
           />
           {searchQuery ? (
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Limpiar búsqueda" onPress={() => setSearchQuery('')}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Limpiar búsqueda"
+              hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
+              onPress={() => setSearchQuery('')}
+            >
               <Ionicons name="close-circle" size={16} color={Colors.textMuted} />
             </TouchableOpacity>
           ) : null}
@@ -163,11 +183,12 @@ export default function HistorialWebScreen({ navigation }) {
             <View style={styles.modalHeaderRow}>
               <View style={styles.modalTitleBlock}>
                 <Ionicons name="time" size={16} color={Colors.accentOrange} style={{ marginRight: 8 }} />
-                <Text style={styles.modalTitle}>Selecciona una temporada</Text>
+                <Text accessibilityRole="header" style={styles.modalTitle}>Selecciona una temporada</Text>
               </View>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Cerrar selector"
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 onPress={() => setSelectorVisible(false)}
                 style={styles.modalCloseCircle}
               >
@@ -204,7 +225,7 @@ export default function HistorialWebScreen({ navigation }) {
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         {(loadingSeasons || loadingRaces) && (
           <View style={styles.emptyState}>
-            <ActivityIndicator color={Colors.primaryRed} />
+            <ActivityIndicator accessibilityLabel="Cargando historial" color={Colors.primaryRed} />
             <Text style={styles.emptyText}>
               {loadingSeasons ? 'Cargando temporadas...' : `Cargando carreras de ${selectedSeason}...`}
             </Text>
@@ -243,6 +264,14 @@ export default function HistorialWebScreen({ navigation }) {
           </View>
         )}
         <Text style={styles.dataNotice}>Clasif. P1: primera posición de clasificación informada por Jolpica. — indica datos no disponibles.</Text>
+        {avoidSpoilers && !spoilersRevealed && filteredRaces.length > 0 && (
+          <View style={styles.spoilerBar}>
+            <Text style={styles.spoilerBarText}>Anti-Spoilers activo: ganadores ocultos.</Text>
+            <TouchableOpacity accessibilityRole="button" style={styles.spoilerRevealBtn} onPress={() => setSpoilersRevealed(true)}>
+              <Text style={styles.spoilerRevealText}>Mostrar resultados</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         <View style={styles.tableHeader}>
           <Text style={[styles.th, { width: 32 }]}>RND</Text>
           <Text style={[styles.th, { flex: 1.2 }]}>GRAN PREMIO</Text>
@@ -261,20 +290,23 @@ export default function HistorialWebScreen({ navigation }) {
             </Text>
           </View>
         ) : (
-          filteredRaces.map((race) => (
-            <View key={race.round} style={styles.row}>
-              <Text style={styles.rndCol}>{race.round}</Text>
-              <View style={styles.gpCol}>
-                <Text style={styles.gpName}>{race.gp}</Text>
-                <Text style={styles.circuitName}>{race.circuit}</Text>
+          filteredRaces.map((race) => {
+            const hideSpoilers = avoidSpoilers && !spoilersRevealed;
+            return (
+              <View key={race.round} style={styles.row}>
+                <Text style={styles.rndCol}>{race.round}</Text>
+                <View style={styles.gpCol}>
+                  <Text style={styles.gpName}>{race.gp}</Text>
+                  <Text style={styles.circuitName}>{race.circuit}</Text>
+                </View>
+                <View style={styles.winnerCol}>
+                  {!hideSpoilers && race.winner && <Ionicons name="trophy" size={12} color={Colors.accentYellow} style={{ marginRight: 4 }} />}
+                  <Text style={styles.winnerName}>{hideSpoilers ? 'Oculto' : (race.winner || '—')}</Text>
+                </View>
+                <Text style={styles.poleCol}>{hideSpoilers ? 'Oculto' : (race.qualifyingFirst || '—')}</Text>
               </View>
-              <View style={styles.winnerCol}>
-                {race.winner && <Ionicons name="trophy" size={12} color={Colors.accentYellow} style={{ marginRight: 4 }} />}
-                <Text style={styles.winnerName}>{race.winner || '—'}</Text>
-              </View>
-              <Text style={styles.poleCol}>{race.qualifyingFirst || '—'}</Text>
-            </View>
-          ))
+            );
+          })
         ))}
       </ScrollView>
     </View>
@@ -299,6 +331,10 @@ const styles = StyleSheet.create({
   },
   backButton: {
     padding: 6,
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   navTitle: {
     color: Colors.textPrimary,
@@ -320,7 +356,9 @@ const styles = StyleSheet.create({
   yearPill: {
     backgroundColor: Colors.backgroundDark,
     paddingHorizontal: 16,
-    paddingVertical: 6,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -415,8 +453,39 @@ const styles = StyleSheet.create({
   },
   dataNotice: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     padding: 12,
+  },
+  spoilerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(0, 210, 190, 0.12)',
+    borderWidth: 1,
+    borderColor: Colors.accentCyan,
+    borderRadius: 10,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  spoilerBarText: {
+    color: Colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '700',
+    flex: 1,
+    marginRight: 8,
+  },
+  spoilerRevealBtn: {
+    backgroundColor: Colors.accentCyan,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  spoilerRevealText: {
+    color: '#000000',
+    fontSize: 12,
+    fontWeight: '800',
   },
   searchBox: {
     flexDirection: 'row',
@@ -450,7 +519,7 @@ const styles = StyleSheet.create({
   },
   th: {
     color: Colors.textMuted,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
@@ -478,7 +547,7 @@ const styles = StyleSheet.create({
   },
   circuitName: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
   },
   winnerCol: {
     flex: 1.5,

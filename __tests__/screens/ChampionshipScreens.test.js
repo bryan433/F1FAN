@@ -49,7 +49,7 @@ test('Clasificación carga datos reales del contrato, temporada, procedencia y r
   expect(screen.getByText('A. PRUEBA')).toBeTruthy();
   fireEvent.press(screen.getByText('Comparar'));
   expect(nav.navigate).toHaveBeenCalledWith('Comparador', { season: '2026' });
-  fireEvent.press(screen.getByText('DM'));
+  fireEvent.press(screen.getByLabelText('Abrir perfil de usuario'));
   expect(nav.navigate).toHaveBeenCalledWith('Perfil');
   expect(global.fetch).toHaveBeenCalledTimes(2);
 });

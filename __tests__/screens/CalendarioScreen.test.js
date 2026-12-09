@@ -211,7 +211,7 @@ test('conserva las rutas registradas de Historial y Perfil', async () => {
   await screen.findByText('GP de prueba');
   fireEvent.press(screen.getByText('Registro Histórico'));
   expect(navigation.navigate).toHaveBeenLastCalledWith('HistorialWeb');
-  fireEvent.press(screen.getByText('DM'));
+  fireEvent.press(screen.getByLabelText('Abrir perfil de usuario'));
   expect(navigation.navigate).toHaveBeenLastCalledWith('Perfil');
 });
 

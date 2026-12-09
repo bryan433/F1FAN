@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 export default function HomeScreen({ navigation }) {
   const [nextRace, setNextRace] = useState(null);
-  const [userName, setUserName] = useState('Diego');
+  const [userName, setUserName] = useState('Aficionado');
   const [isWatched, setIsWatched] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -108,7 +108,8 @@ export default function HomeScreen({ navigation }) {
     <View style={styles.container}>
       <Header
         subtitle={season != null ? `TEMPORADA ${season}` : 'CALENDARIO DE FÓRMULA 1'}
-        title={`Hola, ${userName || 'Diego'}`}
+        title={`Hola, ${userName || 'Aficionado'}`}
+        userName={userName}
         onProfilePress={() => navigation.navigate('Perfil')}
       />
 
@@ -246,6 +247,19 @@ export default function HomeScreen({ navigation }) {
             <Text style={styles.quickSub}>Estadísticas de pilotos</Text>
           </TouchableOpacity>
         </View>
+        <TouchableOpacity
+          accessibilityRole="button"
+          style={styles.trackSearchCard}
+          onPress={() => navigation.navigate('BuscarCarrera')}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="map-outline" size={20} color={Colors.accentCyan} style={{ marginRight: 12 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.newsTitle}>Trazado Real de Circuitos (OpenF1)</Text>
+            <Text style={styles.newsSubtitle}>Busca un GP y proyecta su trazado real en RA</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={Colors.textSecondary} />
+        </TouchableOpacity>
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>GUÍAS Y RECURSOS DE F1</Text>
@@ -302,13 +316,13 @@ const styles = StyleSheet.create({
   },
   liveTagText: {
     color: '#FF6B6B',
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '900',
     letterSpacing: 0.5,
   },
   liveLap: {
     color: Colors.accentCyan,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
   },
   liveTitle: {
@@ -327,7 +341,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.accentCyan,
-    paddingVertical: 9,
+    paddingVertical: 11,
+    minHeight: 44,
     borderRadius: 8,
   },
   liveButtonText: {
@@ -348,7 +363,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.accentCyan,
-    paddingVertical: 10,
+    paddingVertical: 11,
+    minHeight: 44,
     borderRadius: 8,
   },
   detailButtonText: {
@@ -363,7 +379,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.backgroundCardElevated,
-    paddingVertical: 10,
+    paddingVertical: 11,
+    minHeight: 44,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -396,7 +413,7 @@ const styles = StyleSheet.create({
   },
   sectionSub: {
     color: Colors.textMuted,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
   },
   quickAccessRow: {
@@ -421,8 +438,19 @@ const styles = StyleSheet.create({
   },
   quickSub: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2,
+  },
+  trackSearchCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.backgroundCard,
+    borderRadius: 12,
+    padding: 14,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: Colors.accentCyan,
   },
   newsCard: {
     backgroundColor: Colors.backgroundCard,
@@ -441,13 +469,13 @@ const styles = StyleSheet.create({
   },
   newsCategory: {
     color: Colors.accentCyan,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
   newsTime: {
     color: Colors.textMuted,
-    fontSize: 10,
+    fontSize: 12,
   },
   newsTitle: {
     color: Colors.textPrimary,

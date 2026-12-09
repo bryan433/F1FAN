@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Image } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
 import LocalStorageManager from '../../../core/storage/LocalStorageManager';
 import { resolveDriverFavorites } from '../../../core/utils/favorites';
+import { showAlert } from '../../../core/utils/alert';
 import { Ionicons } from '@expo/vector-icons';
 import { DRIVERS } from '../../../data/teamsAndDrivers';
 
@@ -60,11 +61,11 @@ export default function PerfilPilotoScreen({ route, navigation }) {
         : await LocalStorageManager.guardarFavorito(driver.idPiloto ?? identity, driver);
       if (!success) throw new Error('No se pudo actualizar la preferencia guardada.');
       if (mounted.current) {
-        Alert.alert(selected ? 'Favorito eliminado' : 'Agregado a favoritos',
+        showAlert(selected ? 'Favorito eliminado' : 'Agregado a favoritos',
           `${driver.nombre} ${driver.apellido || ''} ${selected ? 'eliminado de' : 'guardado en'} tus favoritos.`);
       }
     } catch (error) {
-      if (mounted.current) Alert.alert('No se pudo guardar el favorito', error.message);
+      if (mounted.current) showAlert('No se pudo guardar el favorito', error.message);
     } finally {
       busy.current = false;
       if (mounted.current) setSaving(false);
@@ -83,13 +84,15 @@ export default function PerfilPilotoScreen({ route, navigation }) {
   const navBar = (
     <View style={styles.navBar}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Volver"
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
         style={styles.backButton} onPress={() => navigation.goBack()}>
         <Ionicons name="arrow-back" size={22} color={Colors.textPrimary} />
       </TouchableOpacity>
-      <Text style={styles.navTitle}>Perfil del Piloto</Text>
+      <Text accessibilityRole="header" style={styles.navTitle}>Perfil del Piloto</Text>
       <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel={isFavorite ? 'Quitar piloto de favoritos' : 'Añadir piloto a favoritos'}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         disabled={saving || !driver}
         style={[styles.favHeaderBtn, isFavorite && styles.favHeaderBtnActive]}
         onPress={handleToggleFavorite}
@@ -368,7 +371,7 @@ const styles = StyleSheet.create({
   },
   sectionHeader: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.8,
     marginBottom: 10,
@@ -394,7 +397,7 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     color: Colors.textMuted,
-    fontSize: 9,
+    fontSize: 12,
     fontWeight: '700',
     marginTop: 4,
   },
@@ -423,7 +426,7 @@ const styles = StyleSheet.create({
   },
   raceStatus: {
     color: Colors.textMuted,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2,
   },
   raceResult: {
@@ -436,7 +439,7 @@ const styles = StyleSheet.create({
   },
   racePoints: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
   },
 });

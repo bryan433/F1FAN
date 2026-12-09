@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
 import Header from '../../../core/components/Header';
 import LocalStorageManager from '../../../core/storage/LocalStorageManager';
 import F1DataService from '../../../core/services/F1DataService';
 import AuthService from '../../../core/services/AuthService';
 import { resolveDriverFavorites, resolveTeamFavorites } from '../../../core/utils/favorites';
+import { showAlert } from '../../../core/utils/alert';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function FavoritosScreen({ navigation }) {
@@ -84,17 +85,17 @@ export default function FavoritosScreen({ navigation }) {
     setAlerts(prev => ({ ...prev, [key]: !previous }));
     if (await LocalStorageManager.guardarAlertas({ [key]: !previous })) return;
     if (mounted.current) setAlerts(prev => ({ ...prev, [key]: previous }));
-    Alert.alert('No se pudo guardar la alerta', 'Se mantuvo el valor anterior. Inténtalo de nuevo.');
+    showAlert('No se pudo guardar la alerta', 'Se mantuvo el valor anterior. Inténtalo de nuevo.');
   };
 
   const removeFavDriver = async driver => {
     if (!await LocalStorageManager.eliminarFavorito(driver.savedIds)) {
-      Alert.alert('No se pudo eliminar el favorito', 'La preferencia guardada se conserva.');
+      showAlert('No se pudo eliminar el favorito', 'La preferencia guardada se conserva.');
       await loadPreferences();
       return;
     }
     await loadPreferences();
-    Alert.alert('Favorito eliminado', 'Se actualizó tu lista de pilotos destacados.');
+    showAlert('Favorito eliminado', 'Se actualizó tu lista de pilotos destacados.');
   };
 
   const removeFavTeam = async id => {
@@ -102,7 +103,7 @@ export default function FavoritosScreen({ navigation }) {
       // Si la escritura falla se devuelve la lista guardada, que aún la incluye.
       if ((await LocalStorageManager.toggleEscuderiaFavorita(id)).includes(id)) throw new Error('Sin cambios');
     } catch {
-      Alert.alert('No se pudo quitar la escudería', 'Tu lista guardada no cambió. Inténtalo de nuevo.');
+      showAlert('No se pudo quitar la escudería', 'Tu lista guardada no cambió. Inténtalo de nuevo.');
     }
     await loadPreferences();
   };
@@ -119,12 +120,12 @@ export default function FavoritosScreen({ navigation }) {
       const res = await AuthService.sincronizarFavoritosConSupabase();
       if (res.ok) {
         await loadPreferences();
-        Alert.alert('Sincronización exitosa ☁️', `Se sincronizaron tus favoritos con Supabase (${res.count} elementos).`);
+        showAlert('Sincronización exitosa ☁️', `Se sincronizaron tus favoritos con Supabase (${res.count} elementos).`);
       } else {
-        Alert.alert('Aviso', res.error || 'No se pudo sincronizar.');
+        showAlert('Aviso', res.error || 'No se pudo sincronizar.');
       }
     } catch (err) {
-      Alert.alert('Error', err.message || 'Error de red.');
+      showAlert('Error', err.message || 'Error de red.');
     } finally {
       if (mounted.current) setSyncing(false);
     }
@@ -143,6 +144,7 @@ export default function FavoritosScreen({ navigation }) {
         </TouchableOpacity>
         <View style={styles.headerContent}>
           <Header subtitle="CENTRO DE PREFERENCIAS" title="Favoritos"
+            userName={authUser?.nombre}
             onProfilePress={() => navigation.navigate('Perfil')} />
         </View>
       </View>
@@ -168,18 +170,38 @@ export default function FavoritosScreen({ navigation }) {
               <Text style={styles.syncSmallBtnText}>{syncing ? '...' : 'Sincronizar'}</Text>
             </TouchableOpacity>
           ) : (
-            <TouchableOpacity onPress={() => navigation.navigate('Perfil')}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              hitSlop={{ top: 14, bottom: 14, left: 10, right: 10 }}
+              onPress={() => navigation.navigate('Perfil')}
+            >
               <Text style={styles.loginLinkText}>Conectar Nube</Text>
             </TouchableOpacity>
           )}
         </View>
 
         {loading && <Text style={styles.favSub}>Cargando favoritos...</Text>}
-        {lookupWarning && <Text style={styles.favSub}>No se pudo actualizar la información de clasificación. Tus favoritos guardados se conservan.</Text>}
+        {lookupWarning && (
+          <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
+            <Text accessibilityRole="alert" style={styles.favSub}>No se pudo actualizar la información de clasificación. Tus favoritos guardados se conservan.</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              style={[styles.syncSmallBtn, { alignSelf: 'flex-start', marginTop: 6 }]}
+              onPress={loadFavs}
+            >
+              <Text style={styles.syncSmallBtnText}>Reintentar</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         {/* SECCIÓN 1: PILOTOS FAVORITOS (Mockup 12) */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>PILOTOS FAVORITOS</Text>
-          <TouchableOpacity accessibilityLabel="Añadir piloto favorito" onPress={openStandings}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Añadir piloto favorito"
+            hitSlop={{ top: 14, bottom: 14, left: 10, right: 10 }}
+            onPress={openStandings}
+          >
             <Text style={styles.headerAction}>+ Añadir</Text>
           </TouchableOpacity>
         </View>
@@ -194,8 +216,13 @@ export default function FavoritosScreen({ navigation }) {
               <Text style={styles.favName}>{driver.name}</Text>
               <Text style={styles.favSub}>{driver.subtitle}</Text>
             </View>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Quitar piloto favorito ${driver.name}`}
-              onPress={() => removeFavDriver(driver)} style={styles.starAction}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={`Quitar piloto favorito ${driver.name}`}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onPress={() => removeFavDriver(driver)}
+              style={styles.starAction}
+            >
               <Ionicons name="star" size={20} color={Colors.accentYellow} />
             </TouchableOpacity>
           </View>
@@ -204,7 +231,12 @@ export default function FavoritosScreen({ navigation }) {
         {/* SECCIÓN 2: ESCUDERÍAS FAVORITAS (Mockup 12) */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>ESCUDERÍAS FAVORITAS</Text>
-          <TouchableOpacity accessibilityLabel="Elegir escuderías favoritas" onPress={openStandings}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Elegir escuderías favoritas"
+            hitSlop={{ top: 14, bottom: 14, left: 10, right: 10 }}
+            onPress={openStandings}
+          >
             <Text style={styles.headerAction}>+ Añadir</Text>
           </TouchableOpacity>
         </View>
@@ -216,8 +248,13 @@ export default function FavoritosScreen({ navigation }) {
             <View key={team.id} style={[styles.teamChip, { borderColor: team.color }]}>
               <View style={[styles.chipDot, { backgroundColor: team.color }]} />
               <Text style={styles.chipText}>{team.name}</Text>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Quitar escudería favorita ${team.name}`}
-                onPress={() => removeFavTeam(team.id)} style={styles.starAction}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Quitar escudería favorita ${team.name}`}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                onPress={() => removeFavTeam(team.id)}
+                style={styles.starAction}
+              >
                 <Ionicons name="close" size={16} color={Colors.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -226,7 +263,28 @@ export default function FavoritosScreen({ navigation }) {
 
         {/* SECCIÓN 3: ALERTAS DE CARRERA (Mockup 12) */}
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>NOTIFICACIONES DE CARRERA</Text>
+          <Text style={styles.sectionTitle}>NOTIFICACIONES DE CARRERA (EN VIVO)</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Probar alerta"
+            hitSlop={{ top: 14, bottom: 14, left: 10, right: 10 }}
+            onPress={() => {
+              const activas = [
+                alerts.boxes && 'Boxes',
+                alerts.radio && 'Radio de equipo',
+                alerts.safetyCar && 'Safety Car / Bandera roja',
+                alerts.leaderChange && 'Cambio de líder',
+              ].filter(Boolean);
+              showAlert(
+                'Vista previa de alertas',
+                activas.length > 0
+                  ? `Alertas activas en tu modo En Vivo:\n• ${activas.join('\n• ')}`
+                  : 'No tienes alertas activas en este momento.'
+              );
+            }}
+          >
+            <Text style={styles.headerAction}>Probar alerta</Text>
+          </TouchableOpacity>
         </View>
 
         <View style={styles.alertsCard}>
@@ -342,7 +400,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.8,
   },
@@ -385,7 +443,7 @@ const styles = StyleSheet.create({
   },
   favSub: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2,
   },
   starAction: {
@@ -449,7 +507,7 @@ const styles = StyleSheet.create({
   },
   alertDesc: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2,
   },
   cloudBanner: {
@@ -478,15 +536,17 @@ const styles = StyleSheet.create({
   },
   syncSmallBtn: {
     backgroundColor: Colors.backgroundCardElevated,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: 6,
     borderWidth: 1,
     borderColor: Colors.borderHighlight,
   },
   syncSmallBtnText: {
     color: Colors.accentCyan,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   loginLinkText: {
