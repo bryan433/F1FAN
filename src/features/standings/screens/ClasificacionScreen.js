@@ -8,6 +8,7 @@ import SeasonSelector from '../../../core/components/SeasonSelector';
 import useSeasonSelection from '../../../core/hooks/useSeasonSelection';
 import F1DataService from '../../../core/services/F1DataService';
 import LocalStorageManager from '../../../core/storage/LocalStorageManager';
+import AuthService from '../../../core/services/AuthService';
 import { Ionicons } from '@expo/vector-icons';
 import { resolveDriverFavorites } from '../../../core/utils/favorites';
 import { getChileDateTimeParts } from '../../../core/utils/timezone';
@@ -133,6 +134,7 @@ export default function ClasificacionScreen({ navigation, route }) {
         showAlert('Agregado a favoritos', `${driver.obtenerNombreCompleto()} guardado como tu favorito.`);
       }
       await loadPreferences();
+      AuthService.syncLocalChanges?.();
     } catch (failure) {
       showAlert('No se pudo guardar el favorito', failure.message);
     }
@@ -144,6 +146,7 @@ export default function ClasificacionScreen({ navigation, route }) {
       // Si la escritura falla se devuelve la lista guardada sin cambios.
       const lista = await LocalStorageManager.toggleEscuderiaFavorita(team.idEscuderia);
       if (lista.includes(id) === team.esFavorito) throw new Error('Sin cambios');
+      AuthService.syncLocalChanges?.();
     } catch {
       showAlert('No se pudo guardar la escudería favorita', 'Tu selección guardada no cambió. Inténtalo de nuevo.');
     }

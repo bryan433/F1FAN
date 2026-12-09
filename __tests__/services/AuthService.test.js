@@ -137,4 +137,87 @@ describe('AuthService', () => {
     expect(user.email).toBe('then@f1fan.cl');
     expect(AuthService.isAuthenticated).toBe(true);
   });
+
+  test('sincronizarFavoritosConSupabase({ replaceRemote: true }) elimina bajas locales en Supabase sin reponer escuderías quitadas', async () => {
+    await AsyncStorage.setItem('@f1fan_favorite_teams', '[]');
+    await AsyncStorage.setItem(
+      '@f1fan_race_reviews',
+      JSON.stringify({ '2026:1': { rating: 5, nota: 'Gran carrera', timestamp: 3000 } })
+    );
+
+    jest.spyOn(supabase.auth, 'getUser').mockResolvedValue({
+      data: { user: { id: 'uid-del', email: 'del@f1fan.cl' } },
+    });
+
+    const deletedCalls = [];
+    const upsertedRows = [];
+    const favTableMock = {
+      delete: jest.fn(() => ({
+        eq: jest.fn((col1, val1) => ({
+          eq: jest.fn((col2, val2) => ({
+            in: jest.fn(async (_col3, ids) => {
+              deletedCalls.push({ [col1]: val1, [col2]: val2, ids });
+              return { error: null };
+            }),
+          })),
+        })),
+      })),
+      upsert: jest.fn(async (rows) => {
+        upsertedRows.push(...rows);
+        return { error: null };
+      }),
+      select: jest.fn(() => ({
+        eq: jest.fn().mockResolvedValue({
+          data: [
+            { tipo: 'escuderia', item_id: 'mercedes' },
+            { tipo: 'escuderia', item_id: 'mclaren' },
+          ],
+          error: null,
+        }),
+      })),
+    };
+
+    jest.spyOn(supabase, 'from').mockImplementation((table) => {
+      if (table === 'favoritos') return favTableMock;
+      return { upsert: jest.fn().mockResolvedValue({ error: null }) };
+    });
+
+    const res = await AuthService.sincronizarFavoritosConSupabase({ replaceRemote: true });
+    expect(res.ok).toBe(true);
+    expect(deletedCalls).toEqual([{ usuario_id: 'uid-del', tipo: 'escuderia', ids: ['mercedes', 'mclaren'] }]);
+    expect(upsertedRows.some((r) => r.tipo === 'resena_gp' && r.item_id.includes('"2026:1"'))).toBe(true);
+    expect(JSON.parse(await AsyncStorage.getItem('@f1fan_favorite_teams'))).toEqual([]);
+  });
+
+  test('sincronizarFavoritosConSupabase({ replaceRemote: true }) reporta error visible cuando Supabase rechaza delete o upsert por RLS', async () => {
+    await AsyncStorage.setItem('@f1fan_favorite_teams', '[]');
+    jest.spyOn(supabase.auth, 'getUser').mockResolvedValue({
+      data: { user: { id: 'uid-rls', email: 'rls@f1fan.cl' } },
+    });
+
+    const favTableMock = {
+      delete: jest.fn(() => ({
+        eq: jest.fn(() => ({
+          eq: jest.fn(() => ({
+            in: jest.fn().mockResolvedValue({ error: { message: 'new row violates row-level security policy' } }),
+          })),
+        })),
+      })),
+      upsert: jest.fn().mockResolvedValue({ error: null }),
+      select: jest.fn(() => ({
+        eq: jest.fn().mockResolvedValue({
+          data: [{ tipo: 'escuderia', item_id: 'mercedes' }],
+          error: null,
+        }),
+      })),
+    };
+    jest.spyOn(supabase, 'from').mockImplementation((table) => {
+      if (table === 'favoritos') return favTableMock;
+      return { upsert: jest.fn().mockResolvedValue({ error: null }) };
+    });
+
+    const res = await AuthService.sincronizarFavoritosConSupabase({ replaceRemote: true });
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain('row-level security');
+  });
 });
