@@ -1,4 +1,4 @@
-import { combineUtcDateTime, getChileDateTimeParts, isValidCalendarDate } from '../../src/utils/timezone';
+import { combineUtcDateTime, getChileDateTimeParts, isValidCalendarDate } from '../../src/core/utils/timezone';
 
 test.each([
   ['2026-01-15T15:00:00Z', '12:00', '2026-01-15'],

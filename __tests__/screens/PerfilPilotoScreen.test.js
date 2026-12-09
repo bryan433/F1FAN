@@ -2,8 +2,8 @@ import React from 'react';
 import { Alert, Animated } from 'react-native';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import PerfilPilotoScreen from '../../src/screens/PerfilPilotoScreen';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import PerfilPilotoScreen from '../../src/features/standings/screens/PerfilPilotoScreen';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons', () => {

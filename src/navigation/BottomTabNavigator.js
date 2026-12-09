@@ -1,13 +1,13 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Colors } from '../theme/colors';
+import { Colors } from '../core/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
 
-import HomeScreen from '../screens/HomeScreen';
-import LiveScreen from '../screens/LiveScreen';
-import ClasificacionScreen from '../screens/ClasificacionScreen';
-import CalendarioScreen from '../screens/CalendarioScreen';
-import MasScreen from '../screens/MasScreen';
+import HomeScreen from '../features/home/screens/HomeScreen';
+import LiveScreen from '../features/telemetry/screens/LiveScreen';
+import ClasificacionScreen from '../features/standings/screens/ClasificacionScreen';
+import CalendarioScreen from '../features/races/screens/CalendarioScreen';
+import MasScreen from '../features/home/screens/MasScreen';
 
 const Tab = createBottomTabNavigator();
 
@@ -27,7 +27,7 @@ export default function BottomTabNavigator() {
         tabBarActiveTintColor: Colors.primaryRed,
         tabBarInactiveTintColor: Colors.textMuted,
         tabBarLabelStyle: {
-          fontSize: 10,
+          fontSize: 12,
           fontWeight: '700',
         },
         tabBarIcon: ({ focused, color, size }) => {

@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react-native';
-import DriverCard from '../../src/components/DriverCard';
-import { Piloto } from '../../src/models/Piloto';
+import DriverCard from '../../src/features/standings/components/DriverCard';
+import { Piloto } from '../../src/core/models/Piloto';
 import { driverRecord } from '../fixtures/standings';
 
 jest.mock('@expo/vector-icons', () => {

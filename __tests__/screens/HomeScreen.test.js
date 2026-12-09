@@ -1,12 +1,14 @@
 import React from 'react';
 import { Animated, ScrollView } from 'react-native';
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
-import HomeScreen from '../../src/screens/HomeScreen';
-import F1DataService from '../../src/services/F1DataService';
-import { adaptSeasonCalendar, unavailableNextRace } from '../../src/services/JolpicaCalendarAdapter';
+import HomeScreen from '../../src/features/home/screens/HomeScreen';
+import F1DataService from '../../src/core/services/F1DataService';
+import { adaptSeasonCalendar, unavailableNextRace } from '../../src/core/services/JolpicaCalendarAdapter';
 import { calendarRace } from '../fixtures/calendar';
 
-jest.mock('../../src/services/F1DataService', () => ({
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+
+jest.mock('../../src/core/services/F1DataService', () => ({
   getNextRace: jest.fn(),
   subscribeConnectionChange: jest.fn(),
   isOfflineMode: false,
@@ -150,7 +152,7 @@ test('utiliza las rutas registradas para calendario, detalle, recursos y accesos
   expect(navigation.navigate).toHaveBeenLastCalledWith('Comparador');
   fireEvent.press(screen.getByText('Ver Circuito en RA'));
   expect(navigation.navigate).toHaveBeenLastCalledWith('RealidadAumentada');
-  fireEvent.press(screen.getByText('DM'));
+  fireEvent.press(screen.getByLabelText('Abrir perfil de usuario'));
   expect(navigation.navigate).toHaveBeenLastCalledWith('Perfil');
 });
 

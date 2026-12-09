@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'util';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 import { CLAVES } from './helpers/entorno';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));

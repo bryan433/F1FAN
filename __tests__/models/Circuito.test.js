@@ -1,4 +1,4 @@
-import { Circuito } from '../../src/models/Circuito';
+import { Circuito } from '../../src/core/models/Circuito';
 
 describe('Modelo Circuito', () => {
   test('crea una instancia con valores por defecto cuando solo se proveen campos requeridos', () => {

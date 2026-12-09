@@ -2,18 +2,18 @@ import React from 'react';
 import { Alert, Animated, ScrollView, View } from 'react-native';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import HomeScreen from '../../src/screens/HomeScreen';
-import CalendarioScreen from '../../src/screens/CalendarioScreen';
-import ClasificacionScreen from '../../src/screens/ClasificacionScreen';
-import ComparadorScreen from '../../src/screens/ComparadorScreen';
-import DetalleGPScreen from '../../src/screens/DetalleGPScreen';
-import HistorialWebScreen from '../../src/screens/HistorialWebScreen';
-import FavoritosScreen from '../../src/screens/FavoritosScreen';
-import PerfilPilotoScreen from '../../src/screens/PerfilPilotoScreen';
-import LiveScreen from '../../src/screens/LiveScreen';
-import F1DataService from '../../src/services/F1DataService';
-import OpenF1Client from '../../src/services/OpenF1Client';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import HomeScreen from '../../src/features/home/screens/HomeScreen';
+import CalendarioScreen from '../../src/features/races/screens/CalendarioScreen';
+import ClasificacionScreen from '../../src/features/standings/screens/ClasificacionScreen';
+import ComparadorScreen from '../../src/features/standings/screens/ComparadorScreen';
+import DetalleGPScreen from '../../src/features/races/screens/DetalleGPScreen';
+import HistorialWebScreen from '../../src/features/home/screens/HistorialWebScreen';
+import FavoritosScreen from '../../src/features/user/screens/FavoritosScreen';
+import PerfilPilotoScreen from '../../src/features/standings/screens/PerfilPilotoScreen';
+import LiveScreen from '../../src/features/telemetry/screens/LiveScreen';
+import F1DataService from '../../src/core/services/F1DataService';
+import OpenF1Client from '../../src/core/services/OpenF1Client';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 import { calendarRace } from '../fixtures/calendar';
 import { raceResponse, okResponse, silverstone } from '../fixtures/jolpica';
 import { standingsResponse, driverStanding, constructorStanding, okStandings } from '../fixtures/jolpicaStandings';
@@ -98,13 +98,13 @@ describe('Transiciones carga → datos → error', () => {
     await screen.findByText('A. PRUEBA');
     await AsyncStorage.clear();
     global.fetch = jest.fn(async () => respuestaHttp(503));
-    fireEvent.press(screen.getByText('Reintentar / Actualizar'));
-    await screen.findByText('Pilotos: No se pudo actualizar (Jolpica HTTP 503).');
+    fireEvent.press(screen.getByRole('button', { name: 'Actualizar clasificación' }));
+    await screen.findByText('No se pudo actualizar. Los datos no están disponibles.');
     expect(screen.queryByText('A. PRUEBA')).toBeNull();
     expect(screen.queryByText('125.5')).toBeNull();
 
     global.fetch = crearServidor();
-    fireEvent.press(screen.getByText('Reintentar / Actualizar'));
+    fireEvent.press(screen.getByRole('button', { name: 'Actualizar clasificación' }));
     await screen.findByText('A. PRUEBA');
     expect(screen.queryByText(/No se pudo actualizar/)).toBeNull();
   });
@@ -211,7 +211,7 @@ describe('Solicitudes superpuestas: prevalece la última', () => {
   test.each([
     ['Inicio', HomeScreen],
     ['Calendario', CalendarioScreen],
-  ])('%s: si dos actualizaciones se solapan, la respuesta tardía de la primera no reemplaza a la segunda', async (_nombre, Pantalla) => {
+  ])('%s: si dos actualizaciones se solapan, comparten la consulta en curso y cierran el indicador', async (_nombre, Pantalla) => {
     render(<Pantalla navigation={navegacionFalsa()} />);
     await screen.findByText('GP de prueba');
     await AsyncStorage.removeItem(`${CLAVES.cache}jolpica_v1_calendar_2026`);
@@ -222,16 +222,11 @@ describe('Solicitudes superpuestas: prevalece la última', () => {
     await act(async () => { primera = refrescar(); });
     await waitFor(() => expect(pendientes).toHaveLength(1));
     await act(async () => { segunda = refrescar(); });
-    await waitFor(() => expect(pendientes).toHaveLength(2));
+    expect(pendientes).toHaveLength(1);
 
     await act(async () => {
-      pendientes[1].resolver(okResponse(raceResponse([calendarRace({ raceName: 'GP más reciente' })])));
-      await segunda;
-    });
-    expect(screen.getByText('GP más reciente')).toBeTruthy();
-    await act(async () => {
-      pendientes[0].resolver(okResponse(raceResponse([calendarRace({ raceName: 'GP obsoleto' })])));
-      await primera;
+      pendientes[0].resolver(okResponse(raceResponse([calendarRace({ raceName: 'GP más reciente' })])));
+      await Promise.all([primera, segunda]);
     });
     expect(screen.getByText('GP más reciente')).toBeTruthy();
     expect(screen.queryByText('GP obsoleto')).toBeNull();

@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, within, act } from '@testing-library/react-native';
-import CountdownTimer from '../../src/components/CountdownTimer';
+import CountdownTimer from '../../src/features/races/components/CountdownTimer';
 
 const now = Date.parse('2026-11-01T12:00:00Z');
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Modal } from 'react-native';
 import { render, screen, fireEvent, within } from '@testing-library/react-native';
-import SeasonSelector from '../../src/components/SeasonSelector';
+import SeasonSelector from '../../src/core/components/SeasonSelector';
 
 jest.mock('@expo/vector-icons', () => {
   const React = require('react');

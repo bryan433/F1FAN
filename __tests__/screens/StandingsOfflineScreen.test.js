@@ -2,9 +2,9 @@ import React from 'react';
 import { Animated } from 'react-native';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import ClasificacionScreen from '../../src/screens/ClasificacionScreen';
-import F1DataService from '../../src/services/F1DataService';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import ClasificacionScreen from '../../src/features/standings/screens/ClasificacionScreen';
+import F1DataService from '../../src/core/services/F1DataService';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 import { driverStanding, constructorStanding, standingsResponse, okStandings } from '../fixtures/jolpicaStandings';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));

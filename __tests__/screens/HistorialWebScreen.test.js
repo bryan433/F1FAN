@@ -1,11 +1,11 @@
 import React from 'react';
 import { Animated } from 'react-native';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native';
-import HistorialWebScreen from '../../src/screens/HistorialWebScreen';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import HistorialWebScreen from '../../src/features/home/screens/HistorialWebScreen';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 import { seasonsResponse, bahrain, monza, silverstone, winners2024, qualifying2024, raceResponse, okResponse } from '../fixtures/jolpica';
 
-jest.mock('../../src/storage/LocalStorageManager', () => ({
+jest.mock('../../src/core/storage/LocalStorageManager', () => ({
   obtenerTemporadaSeleccionada: jest.fn(),
   guardarTemporadaSeleccionada: jest.fn(),
   obtenerCache: jest.fn(),

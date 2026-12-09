@@ -1,7 +1,7 @@
 
 import React from 'react';
 import { render, screen } from '@testing-library/react-native';
-import LoadingScreen from '../../src/components/LoadingScreen';
+import LoadingScreen from '../../src/core/components/LoadingScreen';
 
 describe('LoadingScreen', () => {
 

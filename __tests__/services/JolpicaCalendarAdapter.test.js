@@ -1,6 +1,6 @@
-import { adaptSeasonCalendar, selectUpcomingGrandPrix, unavailableNextRace } from '../../src/services/JolpicaCalendarAdapter';
-import { GranPremio } from '../../src/models/GranPremio';
-import { Sesion } from '../../src/models/Sesion';
+import { adaptSeasonCalendar, selectUpcomingGrandPrix, unavailableNextRace } from '../../src/core/services/JolpicaCalendarAdapter';
+import { GranPremio } from '../../src/core/models/GranPremio';
+import { Sesion } from '../../src/core/models/Sesion';
 import { calendarRace } from '../fixtures/calendar';
 
 const now = Date.parse('2026-11-01T12:00:00Z');

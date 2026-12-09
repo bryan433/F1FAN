@@ -2,10 +2,10 @@ import React from 'react';
 import { Alert, Animated, View } from 'react-native';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import ClasificacionScreen from '../../src/screens/ClasificacionScreen';
-import FavoritosScreen from '../../src/screens/FavoritosScreen';
-import MasScreen from '../../src/screens/MasScreen';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import ClasificacionScreen from '../../src/features/standings/screens/ClasificacionScreen';
+import FavoritosScreen from '../../src/features/user/screens/FavoritosScreen';
+import MasScreen from '../../src/features/home/screens/MasScreen';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 import { driverStanding, secondDriverStanding, standingsResponse, okStandings, mockStandingsFetch } from '../fixtures/jolpicaStandings';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));

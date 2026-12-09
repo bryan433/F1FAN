@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react-native';
-import SessionCard from '../../src/components/SessionCard';
+import SessionCard from '../../src/features/races/components/SessionCard';
 
 const session = {
   tipo: 'Practice 2',

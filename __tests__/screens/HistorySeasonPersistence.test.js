@@ -2,10 +2,10 @@ import React from 'react';
 import { Animated } from 'react-native';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import HistorialWebScreen from '../../src/screens/HistorialWebScreen';
+import HistorialWebScreen from '../../src/features/home/screens/HistorialWebScreen';
 import AppNavigator from '../../src/navigation/AppNavigator';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
-import F1DataService from '../../src/services/F1DataService';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
+import F1DataService from '../../src/core/services/F1DataService';
 import { seasonsResponse, monza, silverstone, raceResponse, okResponse } from '../fixtures/jolpica';
 import { calendarRace } from '../fixtures/calendar';
 

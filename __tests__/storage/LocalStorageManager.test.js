@@ -1,6 +1,6 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 
 // Simulamos el almacenamiento, no LocalStorageManager
 jest.mock('@react-native-async-storage/async-storage', () =>

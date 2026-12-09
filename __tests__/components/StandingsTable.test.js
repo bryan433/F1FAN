@@ -1,8 +1,8 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react-native';
-import StandingsTable from '../../src/components/StandingsTable';
-import { Piloto } from '../../src/models/Piloto';
-import { Escuderia } from '../../src/models/Escuderia';
+import StandingsTable from '../../src/features/standings/components/StandingsTable';
+import { Piloto } from '../../src/core/models/Piloto';
+import { Escuderia } from '../../src/core/models/Escuderia';
 import { driverRecord, teamRecord } from '../fixtures/standings';
 
 jest.mock('@expo/vector-icons', () => {

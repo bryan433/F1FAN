@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react-native';
-import RaceCard from '../../src/components/RaceCard';
+import RaceCard from '../../src/features/races/components/RaceCard';
 
 test('con datos ausentes informa campos desconocidos y no inventa hora, fecha ni ganador', () => {
   render(<RaceCard race={{}} />);

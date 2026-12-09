@@ -38,15 +38,23 @@ function setCached(key, data, ttlMs = CACHE_TTL_MS) {
   cache.set(key, { data, expiresAt: Date.now() + ttlMs });
 }
 
+function resolveSeason(req) {
+  const raw = String(req.query?.season || '').trim();
+  if (/^\d{4}$/.test(raw) && Number(raw) >= 1950) return raw;
+  return String(new Date().getFullYear());
+}
+
 // 0. Ruta raíz de bienvenida
 app.get('/', (req, res) => {
   res.json({
     status: 'online',
     message: 'F1Fan Backend API activo en Render 🏎️',
+    defaultSeason: String(new Date().getFullYear()),
     endpoints: {
       health: '/health',
-      driversStandings: '/api/f1/standings/drivers',
-      constructorsStandings: '/api/f1/standings/constructors',
+      calendar: '/api/f1/calendar?season=2026',
+      driversStandings: '/api/f1/standings/drivers?season=2026',
+      constructorsStandings: '/api/f1/standings/constructors?season=2026',
       syncFavoritos: '/api/favoritos/sync'
     }
   });
@@ -63,21 +71,43 @@ app.get('/health', (req, res) => {
   });
 });
 
-// 2. Proxy con Caché para Clasificación de Pilotos (Jolpica)
-app.get('/api/f1/standings/drivers', async (req, res) => {
-  const cacheKey = 'standings_drivers_2024';
+// 1b. Proxy con Caché para Calendario de Temporada (Jolpica)
+app.get('/api/f1/calendar', async (req, res) => {
+  const season = resolveSeason(req);
+  const cacheKey = `calendar_${season}`;
   const cached = getCached(cacheKey);
   if (cached) {
-    return res.json({ source: 'cache', data: cached });
+    return res.json({ source: 'cache', season, data: cached });
   }
 
   try {
-    const response = await fetch('https://api.jolpi.ca/ergast/f1/2024/driverStandings.json');
+    const response = await fetch(`https://api.jolpi.ca/ergast/f1/${season}.json`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const json = await response.json();
+    const races = json?.MRData?.RaceTable?.Races || [];
+    setCached(cacheKey, races);
+    res.json({ source: 'live', season, data: races });
+  } catch (err) {
+    res.status(502).json({ error: 'Error al consultar calendario en API externa', details: err.message });
+  }
+});
+
+// 2. Proxy con Caché para Clasificación de Pilotos (Jolpica)
+app.get('/api/f1/standings/drivers', async (req, res) => {
+  const season = resolveSeason(req);
+  const cacheKey = `standings_drivers_${season}`;
+  const cached = getCached(cacheKey);
+  if (cached) {
+    return res.json({ source: 'cache', season, data: cached });
+  }
+
+  try {
+    const response = await fetch(`https://api.jolpi.ca/ergast/f1/${season}/driverStandings.json`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const json = await response.json();
     const standings = json?.MRData?.StandingsTable?.StandingsLists?.[0]?.DriverStandings || [];
     setCached(cacheKey, standings);
-    res.json({ source: 'live', data: standings });
+    res.json({ source: 'live', season, data: standings });
   } catch (err) {
     res.status(502).json({ error: 'Error al consultar API externa', details: err.message });
   }
@@ -85,19 +115,20 @@ app.get('/api/f1/standings/drivers', async (req, res) => {
 
 // 3. Proxy con Caché para Clasificación de Constructores (Jolpica)
 app.get('/api/f1/standings/constructors', async (req, res) => {
-  const cacheKey = 'standings_constructors_2024';
+  const season = resolveSeason(req);
+  const cacheKey = `standings_constructors_${season}`;
   const cached = getCached(cacheKey);
   if (cached) {
-    return res.json({ source: 'cache', data: cached });
+    return res.json({ source: 'cache', season, data: cached });
   }
 
   try {
-    const response = await fetch('https://api.jolpi.ca/ergast/f1/2024/constructorStandings.json');
+    const response = await fetch(`https://api.jolpi.ca/ergast/f1/${season}/constructorStandings.json`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const json = await response.json();
     const standings = json?.MRData?.StandingsTable?.StandingsLists?.[0]?.ConstructorStandings || [];
     setCached(cacheKey, standings);
-    res.json({ source: 'live', data: standings });
+    res.json({ source: 'live', season, data: standings });
   } catch (err) {
     res.status(502).json({ error: 'Error al consultar API externa', details: err.message });
   }
