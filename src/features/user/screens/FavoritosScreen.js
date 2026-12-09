@@ -94,6 +94,7 @@ export default function FavoritosScreen({ navigation }) {
       await loadPreferences();
       return;
     }
+    AuthService.syncLocalChanges?.();
     await loadPreferences();
     showAlert('Favorito eliminado', 'Se actualizó tu lista de pilotos destacados.');
   };
@@ -102,6 +103,7 @@ export default function FavoritosScreen({ navigation }) {
     try {
       // Si la escritura falla se devuelve la lista guardada, que aún la incluye.
       if ((await LocalStorageManager.toggleEscuderiaFavorita(id)).includes(id)) throw new Error('Sin cambios');
+      AuthService.syncLocalChanges?.();
     } catch {
       showAlert('No se pudo quitar la escudería', 'Tu lista guardada no cambió. Inténtalo de nuevo.');
     }
@@ -117,7 +119,7 @@ export default function FavoritosScreen({ navigation }) {
   const handleManualSync = async () => {
     setSyncing(true);
     try {
-      const res = await AuthService.sincronizarFavoritosConSupabase();
+      const res = await AuthService.sincronizarFavoritosConSupabase({ replaceRemote: true });
       if (res.ok) {
         await loadPreferences();
         showAlert('Sincronización exitosa ☁️', `Se sincronizaron tus favoritos con Supabase (${res.count} elementos).`);

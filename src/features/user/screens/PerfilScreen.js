@@ -159,7 +159,7 @@ export default function PerfilScreen({ navigation }) {
   const handleSyncCloud = async () => {
     setSyncLoading(true);
     try {
-      const res = await AuthService.sincronizarFavoritosConSupabase();
+      const res = await AuthService.sincronizarFavoritosConSupabase({ replaceRemote: true });
       if (res.ok) {
         await loadData();
         showAlert('Sincronización exitosa ☁️', `Tus favoritos están respaldados en Supabase (${res.count} elementos sincronizados).`);
@@ -178,7 +178,10 @@ export default function PerfilScreen({ navigation }) {
   const saveSetting = async (key, value) => {
     const previous = settings[key];
     setSettings(prev => ({ ...prev, [key]: value }));
-    if (await LocalStorageManager.guardarAjustes({ [key]: value })) return;
+    if (await LocalStorageManager.guardarAjustes({ [key]: value })) {
+      AuthService.syncLocalChanges?.();
+      return;
+    }
     setSettings(prev => ({ ...prev, [key]: previous }));
     showAlert('No se pudo guardar el ajuste', 'Se mantuvo el valor anterior. Inténtalo de nuevo.');
   };

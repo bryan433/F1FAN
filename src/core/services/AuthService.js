@@ -170,10 +170,21 @@ class AuthService {
     } catch {}
   }
 
+  async syncLocalChanges() {
+    if (!this.isAuthenticated) return null;
+    try {
+      return await this.sincronizarFavoritosConSupabase({ replaceRemote: true });
+    } catch {
+      return null;
+    }
+  }
+
   /**
-   * Sincroniza bidireccionalmente favoritos, carreras vistas, reseñas GP y ajustes con Supabase
+   * Sincroniza favoritos, carreras vistas, reseñas GP y ajustes con Supabase.
+   * - replaceRemote = false (login inicial): fusiona nube y local sin perder datos de otro dispositivo.
+   * - replaceRemote = true (usuario ya conectado / botón Sincronizar): replica en Supabase las bajas locales.
    */
-  async sincronizarFavoritosConSupabase() {
+  async sincronizarFavoritosConSupabase({ replaceRemote = false } = {}) {
     try {
       const user = await this.getCurrentUser();
       if (!user || user.isGuest || !user.email) {
@@ -189,21 +200,12 @@ class AuthService {
         LocalStorageManager.obtenerAjustes?.().catch(() => null),
       ]);
 
-      // 2. Subir favoritos base (pilotos, escuderías y carreras vistas)
-      const rowsToUpsert = [
+      // 2. Preparar filas deseadas
+      const baseRows = [
         ...driverFavs.map(id => ({ usuario_id: user.id, item_id: String(id), tipo: 'piloto' })),
         ...teamFavs.map(id => ({ usuario_id: user.id, item_id: String(id), tipo: 'escuderia' })),
         ...watchedRaces.map(id => ({ usuario_id: user.id, item_id: String(id), tipo: 'carrera_vista' })),
       ];
-
-      const favTable = supabase.from('favoritos');
-      if (rowsToUpsert.length > 0) {
-        const { error: upsertErr } = await favTable
-          .upsert(rowsToUpsert, { onConflict: 'usuario_id,item_id,tipo' });
-        if (upsertErr) console.warn('[AuthService] Upsert en Supabase:', upsertErr.message);
-      }
-
-      // 2b. Sincronizar reseñas de GP y ajustes reemplazando filas mutables previas
       const reviewRows = Object.entries(raceReviews || {}).map(([meetingId, rev]) => ({
         usuario_id: user.id,
         item_id: JSON.stringify({ id: meetingId, rating: rev.rating || 0, nota: rev.nota || '', timestamp: rev.timestamp || Date.now() }),
@@ -213,14 +215,88 @@ class AuthService {
         ? [{ usuario_id: user.id, item_id: JSON.stringify(userSettings), tipo: 'ajustes_usuario' }]
         : [];
       const mutableRows = [...reviewRows, ...settingsRows];
-      if (mutableRows.length > 0 && typeof favTable.delete === 'function') {
-        try {
-          await favTable.delete().eq('usuario_id', user.id).in('tipo', ['resena_gp', 'ajustes_usuario']);
-          await favTable.upsert(mutableRows, { onConflict: 'usuario_id,item_id,tipo' });
-        } catch {}
+      const allDesired = [...baseRows, ...mutableRows];
+
+      const favTable = supabase.from('favoritos');
+      const warnings = [];
+
+      if (replaceRemote) {
+        // 3a. Leer nube actual para eliminar lo quitado localmente y subir lo nuevo
+        const { data: existingCloud, error: preFetchErr } = await supabase
+          .from('favoritos')
+          .select('item_id, tipo')
+          .eq('usuario_id', user.id);
+        if (preFetchErr) throw preFetchErr;
+
+        const desiredKeys = new Set(allDesired.map(r => `${r.tipo}::${r.item_id}`));
+        const staleByType = new Map();
+        for (const row of existingCloud || []) {
+          if (!desiredKeys.has(`${row.tipo}::${row.item_id}`)) {
+            if (!staleByType.has(row.tipo)) staleByType.set(row.tipo, []);
+            staleByType.get(row.tipo).push(row.item_id);
+          }
+        }
+
+        if (staleByType.size > 0 && typeof favTable.delete === 'function') {
+          for (const [tipo, ids] of staleByType.entries()) {
+            const { error: delErr } = await favTable
+              .delete()
+              .eq('usuario_id', user.id)
+              .eq('tipo', tipo)
+              .in('item_id', ids);
+            if (delErr) {
+              console.warn('[AuthService] Delete en Supabase:', delErr.message);
+              warnings.push(`No se pudo eliminar (${tipo}) en Supabase: ${delErr.message}`);
+            }
+          }
+        }
+
+        const existingKeys = new Set((existingCloud || []).map(r => `${r.tipo}::${r.item_id}`));
+        const toUpsert = allDesired.filter(r => !existingKeys.has(`${r.tipo}::${r.item_id}`));
+        if (toUpsert.length > 0) {
+          const { error: upsertErr } = await favTable
+            .upsert(toUpsert, { onConflict: 'usuario_id,item_id,tipo' });
+          if (upsertErr) {
+            console.warn('[AuthService] Upsert en Supabase:', upsertErr.message);
+            warnings.push(`No se pudo guardar en Supabase: ${upsertErr.message}`);
+          }
+        }
+
+        if (warnings.length > 0) {
+          return { ok: false, error: warnings.join(' | '), count: allDesired.length };
+        }
+        return { ok: true, count: allDesired.length };
       }
 
-      // 3. Descargar todos los registros asociados al usuario desde Supabase
+      // Modo fusión (inicio de sesión): subir base + mutables y descargar nube
+      if (baseRows.length > 0) {
+        const { error: upsertErr } = await favTable
+          .upsert(baseRows, { onConflict: 'usuario_id,item_id,tipo' });
+        if (upsertErr) {
+          console.warn('[AuthService] Upsert base en Supabase:', upsertErr.message);
+          warnings.push(upsertErr.message);
+        }
+      }
+
+      if (mutableRows.length > 0) {
+        if (typeof favTable.delete === 'function') {
+          try {
+            const { error: delErr } = await favTable
+              .delete()
+              .eq('usuario_id', user.id)
+              .in('tipo', ['resena_gp', 'ajustes_usuario']);
+            if (delErr) warnings.push(delErr.message);
+          } catch {}
+        }
+        const { error: mutErr } = await favTable
+          .upsert(mutableRows, { onConflict: 'usuario_id,item_id,tipo' });
+        if (mutErr) {
+          console.warn('[AuthService] Upsert mutables en Supabase:', mutErr.message);
+          warnings.push(mutErr.message);
+        }
+      }
+
+      // Descargar todos los registros asociados al usuario desde Supabase
       const { data: cloudRecords, error: fetchErr } = await supabase
         .from('favoritos')
         .select('item_id, tipo')
@@ -228,7 +304,7 @@ class AuthService {
 
       if (fetchErr) throw fetchErr;
 
-      // 4. Fusionar en almacenamiento local
+      // Fusionar en almacenamiento local
       if (Array.isArray(cloudRecords)) {
         for (const item of cloudRecords) {
           if (item.tipo === 'piloto') {
@@ -264,7 +340,11 @@ class AuthService {
         }
       }
 
-      return { ok: true, count: cloudRecords?.length || (rowsToUpsert.length + mutableRows.length) };
+      return {
+        ok: true,
+        count: cloudRecords?.length || allDesired.length,
+        ...(warnings.length > 0 ? { warning: warnings.join(' | ') } : {}),
+      };
     } catch (err) {
       console.warn('[AuthService] Error en sincronización con Supabase:', err.message);
       return { ok: false, error: err.message };

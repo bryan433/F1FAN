@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
 import LocalStorageManager from '../../../core/storage/LocalStorageManager';
+import AuthService from '../../../core/services/AuthService';
 import { resolveDriverFavorites } from '../../../core/utils/favorites';
 import { showAlert } from '../../../core/utils/alert';
 import { Ionicons } from '@expo/vector-icons';
@@ -60,6 +61,7 @@ export default function PerfilPilotoScreen({ route, navigation }) {
         ? await LocalStorageManager.eliminarFavorito(selected.savedIds)
         : await LocalStorageManager.guardarFavorito(driver.idPiloto ?? identity, driver);
       if (!success) throw new Error('No se pudo actualizar la preferencia guardada.');
+      AuthService.syncLocalChanges?.();
       if (mounted.current) {
         showAlert(selected ? 'Favorito eliminado' : 'Agregado a favoritos',
           `${driver.nombre} ${driver.apellido || ''} ${selected ? 'eliminado de' : 'guardado en'} tus favoritos.`);

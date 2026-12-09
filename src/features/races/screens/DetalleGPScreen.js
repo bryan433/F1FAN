@@ -7,6 +7,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { isValidCalendarDate } from '../../../core/utils/timezone';
 import OpenF1Client from '../../../core/services/OpenF1Client';
 import LocalStorageManager from '../../../core/storage/LocalStorageManager';
+import AuthService from '../../../core/services/AuthService';
+import { showAlert } from '../../../core/utils/alert';
 
 const finished = session => ['Finalizado', 'Finalizada', 'Resultados disponibles'].includes(session?.estado);
 const positiveInteger = value => /^(?:[1-9]\d*)$/.test(String(value)) && Number.isSafeInteger(Number(value));
@@ -63,17 +65,23 @@ export default function DetalleGPScreen({ route, navigation }) {
     if (!meetingId) return;
     const list = await LocalStorageManager.toggleCarreraVista(meetingId);
     setIsWatched(list.includes(String(meetingId).trim()));
+    AuthService.syncLocalChanges?.();
   };
 
   const handleRate = async (stars) => {
     if (!meetingId) return;
     setUserRating(stars);
     await LocalStorageManager.guardarCalificacionCarrera(meetingId, stars, userNote);
+    AuthService.syncLocalChanges?.();
   };
 
   const handleSaveNote = async () => {
     if (!meetingId) return;
     await LocalStorageManager.guardarCalificacionCarrera(meetingId, userRating, userNote);
+    const syncRes = await AuthService.syncLocalChanges?.();
+    if (syncRes && !syncRes.ok && syncRes.error) {
+      showAlert('Nota guardada localmente', `No se pudo subir la reseña a Supabase: ${syncRes.error}`);
+    }
     setNoteSaved(true);
     setTimeout(() => setNoteSaved(false), 2000);
   };
