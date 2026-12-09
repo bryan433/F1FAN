@@ -7,6 +7,12 @@ const { webcrypto } = require('node:crypto');
 const { createPrecache, generateServiceWorker, CACHE_PREFIX } = require('../../scripts/generate-sw.cjs');
 
 const origin = 'https://f1fan.test';
+// Filename identifier from the actual Expo SDK 51 export; bytes are synthetic.
+const fontHash = '6148e7019854f3bde85b633cb88f3c25';
+const fontRelative = `assets/node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.${fontHash}.ttf`;
+const fontCanonical = '/' + fontRelative.replace('@expo', '%40expo');
+const fontQuery = '?platform=web&hash=' + fontHash;
+const reverseFontQuery = '?hash=' + fontHash + '&platform=web';
 let directory;
 function write(relative, content) {
   const file = path.join(directory, relative);
@@ -22,6 +28,7 @@ function fixture() {
   write('_expo/static/js/web/AppEntry-a1b2.js', 'console.log("F1Fan export");');
   write('_expo/static/css/style-c3d4.css', 'body{background:#0D0F12}');
   write('assets/font-e5f6.woff2', 'font fixture');
+  write(fontRelative, 'ionicons font fixture');
   write('icons/icon-192.png', 'icon fixture');
   write('metadata.json', '{"not":"an app resource"}');
   write('api/private.json', '{"private":true}');
@@ -298,6 +305,141 @@ describe('Comportamiento del service worker real con red y CacheStorage simulado
     await worker.lifecycle('activate');
     expect([...worker.caches.stores.keys()].sort()).toEqual([worker.result.inventory.cacheName, 'unrelated-cache'].sort());
     expect(worker.result.worker).not.toMatch(/self\.skipWaiting\s*\(|clients\.claim\s*\(/);
+  });
+});
+
+describe('Fuentes Expo Vector Icons: alias restringidos de la entrada canónica', () => {
+  test.each([
+    ['@expo', ''], ['%40expo', ''],
+    ['@expo', fontQuery], ['%40expo', fontQuery],
+    ['@expo', reverseFontQuery], ['%40expo', reverseFontQuery],
+  ])('sirve Ionicons offline con %s y parámetros %s sin crear otra entrada', async (scope, query) => {
+    const worker = workerHarness();
+    await worker.lifecycle('install');
+    worker.fetch.mockClear().mockRejectedValue(new Error('offline'));
+    const requested = fontCanonical.replace('%40expo', scope) + query;
+    const response = await worker.request(requested);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('ionicons font fixture');
+    expect(worker.fetch).not.toHaveBeenCalled();
+    const keys = [...worker.caches.stores.get(worker.result.inventory.cacheName).keys()];
+    expect(keys.filter(key => key.includes('/Ionicons.'))).toEqual([origin + fontCanonical]);
+    expect(keys).toHaveLength(worker.result.inventory.resources.length);
+  });
+
+  test.each([
+    '?platform=ios&hash=' + fontHash,
+    '?platform=web&hash=' + '0'.repeat(32),
+    '?platform=web&hash=' + 'a'.repeat(64), // SHA-256 is not the Metro filename identifier.
+    '?platform=web', '?hash=' + fontHash,
+    fontQuery + '&token=private', fontQuery + '&hash=' + fontHash,
+    fontQuery + '&platform=web', fontQuery + '&',
+    '?platform=&hash=' + fontHash,
+    '?%70latform=web&hash=' + fontHash,
+    '?platform=w%65b&hash=' + fontHash,
+    '?platform=web&hash=%36' + fontHash.slice(1),
+  ])('no intercepta parámetros ambiguos, incompletos o incorrectos: %s', query => {
+    const worker = workerHarness();
+    expect(worker.request(fontCanonical + query)).toBeUndefined();
+    expect(worker.caches.open).not.toHaveBeenCalled();
+    expect(worker.fetch).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    fontCanonical.replace('Ionicons.', 'NotExported.'),
+    fontCanonical.replace('%40expo', '%2540expo'),
+    fontCanonical.replace('%40expo', '%40Expo'),
+    fontCanonical.replace('/Fonts/', '/Fonts%2F'),
+    fontCanonical.replace('/Ionicons.', '/%49onicons.'),
+    fontCanonical.replace('/Ionicons.', '/%2e%2e%2fIonicons.'),
+    fontCanonical.replace('/Ionicons.', '/%252e%252e%252fIonicons.'),
+    fontCanonical.replace('.ttf', '.ttf%00'),
+    fontCanonical.replace('.ttf', '.woff2'),
+    '/assets/font-e5f6.woff2', '/index.html', '/_expo/static/js/web/AppEntry-a1b2.js',
+    '/api/private', '/auth/callback',
+  ])('no amplía la excepción a rutas desconocidas, codificadas o ajenas: %s', pathname => {
+    const worker = workerHarness();
+    expect(worker.request(pathname + fontQuery)).toBeUndefined();
+    expect(worker.caches.open).not.toHaveBeenCalled();
+    expect(worker.fetch).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    'https://other.test', 'https://api.jolpi.ca',
+    'https://api.openf1.org', 'https://example.supabase.co',
+  ])('ni siquiera una ruta de fuente conocida habilita otro origen: %s', external => {
+    const worker = workerHarness();
+    expect(worker.request(external + fontCanonical + fontQuery)).toBeUndefined();
+    expect(worker.caches.open).not.toHaveBeenCalled();
+    expect(worker.fetch).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    { method: 'POST' },
+    { headers: new Headers({ authorization: 'Bearer private' }) },
+    { headers: new Headers({ range: 'bytes=0-10' }) },
+    { mode: 'navigate' },
+  ])('conserva las restricciones de método, credenciales, rangos y navegación: %p', options => {
+    const worker = workerHarness();
+    expect(worker.request(fontCanonical + fontQuery, options)).toBeUndefined();
+    expect(worker.caches.open).not.toHaveBeenCalled();
+    expect(worker.fetch).not.toHaveBeenCalled();
+  });
+
+  test('recuperar una fuente desalojada solicita solo la URL canónica y verifica sus bytes', async () => {
+    const worker = workerHarness();
+    await worker.lifecycle('install');
+    const entries = worker.caches.stores.get(worker.result.inventory.cacheName);
+    entries.delete(origin + fontCanonical);
+    worker.fetch.mockClear();
+    const response = await worker.request(fontCanonical.replace('%40expo', '@expo') + fontQuery);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('ionicons font fixture');
+    expect(worker.fetch).toHaveBeenCalledTimes(1);
+    expect(worker.fetch).toHaveBeenCalledWith(origin + fontCanonical, {
+      cache: 'no-store', credentials: 'omit', redirect: 'error',
+    });
+    expect([...entries.keys()].filter(key => key.includes('/Ionicons.'))).toEqual([origin + fontCanonical]);
+  });
+
+  test('una fuente alterada, aun del mismo tamaño, no se acepta mediante un alias legítimo', async () => {
+    const worker = workerHarness();
+    await worker.lifecycle('install');
+    const entries = worker.caches.stores.get(worker.result.inventory.cacheName);
+    entries.delete(origin + fontCanonical);
+    write(fontRelative, 'IONICONS font fixture');
+    const response = await worker.request(fontCanonical + fontQuery);
+    expect(response.status).toBe(503);
+    expect(entries.has(origin + fontCanonical)).toBe(false);
+  });
+
+  test('sin copia de la fuente y sin red devuelve 503 sin inventar ni guardar una fuente', async () => {
+    const worker = workerHarness();
+    await worker.lifecycle('install');
+    const entries = worker.caches.stores.get(worker.result.inventory.cacheName);
+    entries.delete(origin + fontCanonical);
+    worker.fetch.mockRejectedValue(new Error('offline'));
+    expect((await worker.request(fontCanonical + fontQuery)).status).toBe(503);
+    expect([...entries.keys()].some(key => key.includes('/Ionicons.'))).toBe(false);
+  });
+
+  test('una versión nueva sirve sus propias fuentes y elimina solo la caché antigua al activarse', async () => {
+    const caches = memoryCaches();
+    const first = workerHarness(generateServiceWorker(directory), caches);
+    await first.lifecycle('install');
+    write(fontRelative, 'ionicons next build');
+    const next = workerHarness(generateServiceWorker(directory), caches);
+    expect(next.result.inventory.buildId).not.toBe(first.result.inventory.buildId);
+    await next.lifecycle('install');
+    caches.stores.set('unrelated-cache', new Map());
+    await next.lifecycle('activate');
+    next.fetch.mockClear().mockRejectedValue(new Error('offline'));
+    const response = await next.request(fontCanonical + fontQuery);
+    expect(await response.text()).toBe('ionicons next build');
+    expect(next.fetch).not.toHaveBeenCalled();
+    expect(caches.stores.has(first.result.inventory.cacheName)).toBe(false);
+    expect(caches.stores.has('unrelated-cache')).toBe(true);
+    expect(next.result.worker).not.toMatch(/self\.skipWaiting\s*\(|clients\.claim\s*\(/);
   });
 });
 
