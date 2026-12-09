@@ -57,8 +57,6 @@ export default function PerfilScreen({ navigation }) {
   const [editTag, setEditTag] = useState('');
 
   const loadData = useCallback(async () => {
-    const saved = await LocalStorageManager.obtenerAjustes();
-    if (saved) setSettings(saved);
     const currentUser = await AuthService.getCurrentUser();
     if (currentUser) {
       setUser(prev => ({
@@ -69,6 +67,8 @@ export default function PerfilScreen({ navigation }) {
         tag: currentUser.tag || prev.tag,
       }));
     }
+    const saved = await LocalStorageManager.obtenerAjustes();
+    if (saved) setSettings(saved);
     try {
       const [records, teams, watched, cachedCal] = await Promise.all([
         LocalStorageManager.obtenerDetalleFavoritos(),
@@ -206,6 +206,7 @@ export default function PerfilScreen({ navigation }) {
       nombre: editName.trim(),
       tag: cleanTag,
     });
+    AuthService.updateProfileName?.(editName.trim()).catch(() => {});
     setUser(prev => ({
       ...prev,
       nombre: editName.trim(),

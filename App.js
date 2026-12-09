@@ -1,13 +1,18 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StyleSheet, View } from 'react-native';
 import AppNavigator from './src/navigation/AppNavigator';
 import AlertModalHost from './src/core/components/AlertModal';
 import ErrorBoundary from './src/core/components/ErrorBoundary';
+import AuthService from './src/core/services/AuthService';
 import { Colors } from './src/core/theme/colors';
 
 export default function App() {
+  useEffect(() => {
+    AuthService.getCurrentUser().catch(() => {});
+  }, []);
+
   return (
     <SafeAreaProvider style={styles.root}>
       <View style={styles.container}>
