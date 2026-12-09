@@ -4,7 +4,7 @@ import { DRIVERS, TEAMS } from '../data/teamsAndDrivers';
 import { LIVE_TIMING_DATA } from '../data/mockData';
 import { Piloto } from '../models/Piloto';
 import { Escuderia } from '../models/Escuderia';
-import { getSeasonCalendar, getSeasons, getSeasonDriverStandings, getSeasonConstructorStandings } from './JolpicaService';
+import { getSeasonCalendar, getSeasonCalendarSnapshot, getSeasons, getSeasonDriverStandings, getSeasonConstructorStandings } from './JolpicaService';
 import { adaptSeasonCalendar, selectUpcomingGrandPrix, unavailableNextRace } from './JolpicaCalendarAdapter';
 import { getChileDateTimeParts } from '../utils/timezone';
 
@@ -230,17 +230,23 @@ class F1DataService {
    */
   async getCalendar(year) {
     try {
-      const localDate = getChileDateTimeParts(Date.now());
-      const selectedYear = year ?? (localDate ? Number(localDate.fechaChile.slice(0, 4)) : null);
-      const result = await this._getCalendarResult(selectedYear, Date.now());
+      const result = await this.getCalendarSnapshot(year);
       this.calendarWarning = result.warning;
-      this.setOfflineMode(Boolean(result.warning));
+      this.setOfflineMode(result.origin !== 'api' && Boolean(result.warning));
       return result.data;
     } catch (error) {
       this.calendarWarning = null;
       this.setOfflineMode(true);
       throw error;
     }
+  }
+
+  /** Contrato adicional por respuesta, sin modificar el indicador global de conexión. */
+  async getCalendarSnapshot(year, options) {
+    const localDate = getChileDateTimeParts(Date.now());
+    const selectedYear = year ?? (localDate ? Number(localDate.fechaChile.slice(0, 4)) : null);
+    const result = await getSeasonCalendarSnapshot(selectedYear, options);
+    return { ...result, data: adaptSeasonCalendar(result.data, selectedYear, Date.now(), result.warning) };
   }
 
   /**

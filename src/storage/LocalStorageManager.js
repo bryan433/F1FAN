@@ -62,6 +62,7 @@ const SEASON_KEYS = {
   historico: '@f1fan_history_season',
 };
 const seasonWrites = new Map();
+const cacheWrites = new Map();
 
 function seasonKey(scope) {
   if (!Object.prototype.hasOwnProperty.call(SEASON_KEYS, scope)) throw new Error('Pantalla de temporada no válida.');
@@ -120,6 +121,31 @@ class LocalStorageManager {
     const pending = (seasonWrites.get(key) ?? Promise.resolve())
       .then(() => AsyncStorage.setItem(key, year));
     seasonWrites.set(key, pending.catch(() => {}));
+    return pending;
+  }
+
+  /** Lectura estricta con metadatos. No elimina ni modifica claves existentes. */
+  async obtenerEntradaCache(key) {
+    try {
+      await cacheWrites.get(key);
+      const raw = await AsyncStorage.getItem(LocalStorageManager.CACHE_PREFIX + key);
+      if (!raw) return null;
+      const entry = JSON.parse(raw);
+      if (!entry || !Number.isFinite(entry.timestamp) || entry.timestamp <= 0
+        || entry.timestamp > Date.now() || !Object.prototype.hasOwnProperty.call(entry, 'data')) return null;
+      return entry;
+    } catch { return null; }
+  }
+
+  /** Guardado confirmado y ordenado; propaga fallos en vez de prometer persistencia. */
+  guardarCacheConfirmada(key, data, sigueVigente = () => true) {
+    const pending = (cacheWrites.get(key) ?? Promise.resolve()).then(async () => {
+      if (!sigueVigente()) return null;
+      const entry = { timestamp: Date.now(), data };
+      await AsyncStorage.setItem(LocalStorageManager.CACHE_PREFIX + key, JSON.stringify(entry));
+      return entry;
+    });
+    cacheWrites.set(key, pending.catch(() => {}));
     return pending;
   }
 

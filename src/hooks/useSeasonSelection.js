@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getSeasons } from '../services/JolpicaService';
+import { getSeasons, getCachedSeasonCalendar } from '../services/JolpicaService';
 import LocalStorageManager from '../storage/LocalStorageManager';
 import { getChileDateTimeParts } from '../utils/timezone';
 
@@ -59,6 +59,14 @@ export default function useSeasonSelection(scope, routeSeason = null) {
         if (!isCurrent()) return;
         if (available?.includes(saved)) setSelectedSeason(saved);
         else if (available === null) {
+          // Solo Calendario puede acreditar el año mediante una copia pública validada.
+          const local = scope === 'calendario' ? await getCachedSeasonCalendar(saved) : null;
+          if (!isCurrent()) return;
+          if (local) {
+            setSelectedSeason(saved);
+            setPreferenceWarning('No se pudo cargar la lista de temporadas. Se conserva la temporada guardada con copia local.');
+            return;
+          }
           setPreferenceWarning('No se pudo validar la temporada guardada. Se usa el año actual; tu preferencia guardada no se ha cambiado.');
         } else {
           setPreferenceWarning('La temporada guardada no está disponible. Se usa el año actual.');

@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 test('carga el calendario actual con el servicio real, una sola consulta y horarios de Santiago', async () => {
-  const getCalendar = jest.spyOn(F1DataService, 'getCalendar');
+  const getCalendar = jest.spyOn(F1DataService, 'getCalendarSnapshot');
   openCalendar();
   expect(screen.getByText('Cargando calendario de carreras...')).toBeTruthy();
   expect(await screen.findByText('GP de prueba')).toBeTruthy();
