@@ -45,12 +45,8 @@ class AuthService {
           tag,
         };
         this.isAuthenticated = true;
-        // Registrar o actualizar perfil en la tabla 'perfiles' de Supabase
-        supabase.from('perfiles').upsert({
-          id: user.id,
-          nombre: this.currentUser.nombre,
-          email: user.email,
-        }).catch(() => {});
+        // Registrar o actualizar perfil en la tabla 'perfiles' de Supabase (PostgrestBuilder es Thenable sin .catch)
+        this._upsertProfileSafe(user.id, this.currentUser.nombre, user.email);
         return this.currentUser;
       }
     } catch {
@@ -108,11 +104,7 @@ class AuthService {
         this.token = data.session.access_token || null;
         this.isAuthenticated = true;
         await LocalStorageManager.guardarPerfil({ nombre: displayName, tag }).catch(() => {});
-        await supabase.from('perfiles').upsert({
-          id: data.user.id,
-          nombre: displayName,
-          email: data.user.email,
-        }).catch(() => {});
+        await this._upsertProfileSafe(data.user.id, displayName, data.user.email);
         await this.sincronizarFavoritosConSupabase().catch(() => {});
       }
       return { user: data?.user || null, requiresConfirmation: !hasSession };
@@ -155,11 +147,7 @@ class AuthService {
       this.isAuthenticated = true;
 
       await LocalStorageManager.guardarPerfil({ nombre: displayName, tag }).catch(() => {});
-      await supabase.from('perfiles').upsert({
-        id: data.user.id,
-        nombre: displayName,
-        email: data.user.email,
-      }).catch(() => {});
+      await this._upsertProfileSafe(data.user.id, displayName, data.user.email);
     } catch (err) {
       const message = translateAuthError(err);
       console.warn('[AuthService] Error en login:', message);
@@ -174,6 +162,12 @@ class AuthService {
     }
 
     return this.currentUser;
+  }
+
+  async _upsertProfileSafe(id, nombre, email) {
+    try {
+      await supabase.from('perfiles').upsert({ id, nombre, email });
+    } catch {}
   }
 
   /**

@@ -115,4 +115,26 @@ describe('AuthService', () => {
     const settingsAfter = JSON.parse(await AsyncStorage.getItem('@f1fan_user_settings'));
     expect(settingsAfter.evitarSpoilers).toBe(true);
   });
+
+  test('login funciona cuando supabase.from().upsert() devuelve un Thenable sin .catch() (Postgrest v2)', async () => {
+    jest.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({
+      data: {
+        user: { id: 'uid-then', email: 'then@f1fan.cl', user_metadata: { nombre: 'Then User' } },
+        session: { access_token: 'jwt-then' },
+      },
+      error: null,
+    });
+    jest.spyOn(supabase.auth, 'getUser').mockResolvedValue({
+      data: { user: { id: 'uid-then', email: 'then@f1fan.cl', user_metadata: { nombre: 'Then User' } } },
+    });
+    const postgrestThenable = () => ({ then: (resolve) => Promise.resolve({ data: [], error: null }).then(resolve) });
+    jest.spyOn(supabase, 'from').mockImplementation(() => ({
+      upsert: jest.fn(() => postgrestThenable()),
+      select: jest.fn(() => ({ eq: jest.fn(() => postgrestThenable()) })),
+    }));
+
+    const user = await AuthService.login('then@f1fan.cl', 'SuperClave123');
+    expect(user.email).toBe('then@f1fan.cl');
+    expect(AuthService.isAuthenticated).toBe(true);
+  });
 });
