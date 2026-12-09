@@ -29,14 +29,22 @@ class AuthService {
     };
     this.isAuthenticated = false;
     this.token = null;
+    this._profileSyncedForUid = null;
   }
 
   async getCurrentUser() {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        const displayName = user.user_metadata?.nombre || user.email?.split('@')[0] || 'Aficionado F1';
-        const tag = `@${user.email?.split('@')[0] || 'fan'}`;
+        await LocalStorageManager.activarEspacioUsuario(user.id).catch(() => {});
+        const localProfile = await LocalStorageManager.obtenerPerfil().catch(() => null);
+        const customName = localProfile?.nombre && localProfile.nombre !== 'Aficionado' && localProfile.nombre !== 'Aficionado F1'
+          ? localProfile.nombre
+          : null;
+        const displayName = customName || user.user_metadata?.nombre || user.email?.split('@')[0] || 'Aficionado F1';
+        const tag = localProfile?.tag && localProfile.tag !== '@f1fan'
+          ? localProfile.tag
+          : `@${user.email?.split('@')[0] || 'fan'}`;
         this.currentUser = {
           id: user.id,
           nombre: displayName,
@@ -45,8 +53,11 @@ class AuthService {
           tag,
         };
         this.isAuthenticated = true;
-        // Registrar o actualizar perfil en la tabla 'perfiles' de Supabase (PostgrestBuilder es Thenable sin .catch)
-        this._upsertProfileSafe(user.id, this.currentUser.nombre, user.email);
+        if (this._profileSyncedForUid !== user.id) {
+          this._profileSyncedForUid = user.id;
+          // Registrar o actualizar perfil en la tabla 'perfiles' de Supabase (PostgrestBuilder es Thenable sin .catch)
+          this._upsertProfileSafe(user.id, this.currentUser.nombre, user.email);
+        }
         return this.currentUser;
       }
     } catch {
@@ -56,7 +67,8 @@ class AuthService {
       }
     }
 
-    // Modo invitado / local: leer nombre personalizado si existe en AsyncStorage
+    // Modo invitado / local: volver al espacio de invitado y leer perfil local
+    await LocalStorageManager.activarEspacioUsuario(null).catch(() => {});
     try {
       const localProfile = await LocalStorageManager.obtenerPerfil();
       if (localProfile?.nombre) {
@@ -103,6 +115,7 @@ class AuthService {
         };
         this.token = data.session.access_token || null;
         this.isAuthenticated = true;
+        await LocalStorageManager.activarEspacioUsuario(data.user.id).catch(() => {});
         await LocalStorageManager.guardarPerfil({ nombre: displayName, tag }).catch(() => {});
         await this._upsertProfileSafe(data.user.id, displayName, data.user.email);
         await this.sincronizarFavoritosConSupabase().catch(() => {});
@@ -146,8 +159,17 @@ class AuthService {
       this.token = data.session?.access_token || null;
       this.isAuthenticated = true;
 
-      await LocalStorageManager.guardarPerfil({ nombre: displayName, tag }).catch(() => {});
-      await this._upsertProfileSafe(data.user.id, displayName, data.user.email);
+      await LocalStorageManager.activarEspacioUsuario(data.user.id).catch(() => {});
+      const existingProfile = await LocalStorageManager.obtenerPerfil().catch(() => null);
+      const customName = existingProfile?.nombre && existingProfile.nombre !== 'Aficionado' && existingProfile.nombre !== 'Aficionado F1'
+        ? existingProfile.nombre
+        : null;
+      const finalName = customName || displayName;
+      const finalTag = existingProfile?.tag && existingProfile.tag !== '@f1fan' ? existingProfile.tag : tag;
+      this.currentUser = { ...this.currentUser, nombre: finalName, tag: finalTag };
+      this._profileSyncedForUid = data.user.id;
+      await LocalStorageManager.guardarPerfil({ nombre: finalName, tag: finalTag }).catch(() => {});
+      await this._upsertProfileSafe(data.user.id, finalName, data.user.email);
     } catch (err) {
       const message = translateAuthError(err);
       console.warn('[AuthService] Error en login:', message);
@@ -170,19 +192,45 @@ class AuthService {
     } catch {}
   }
 
+  async updateProfileName(nombre) {
+    if (!this.isAuthenticated || !this.currentUser?.id || this.currentUser.isGuest) return;
+    const cleanName = String(nombre || '').trim();
+    if (!cleanName) return;
+    this.currentUser = { ...this.currentUser, nombre: cleanName };
+    await this._upsertProfileSafe(this.currentUser.id, cleanName, this.currentUser.email);
+  }
+
   async syncLocalChanges() {
-    if (!this.isAuthenticated) return null;
     try {
+      if (!this.isAuthenticated) {
+        const user = await this.getCurrentUser();
+        if (!user || user.isGuest || !user.email) return null;
+      }
       return await this.sincronizarFavoritosConSupabase({ replaceRemote: true });
     } catch {
       return null;
     }
   }
 
+  async _deleteItemsByIds(favTable, userId, tipo, itemIds) {
+    if (!Array.isArray(itemIds) || itemIds.length === 0 || typeof favTable.delete !== 'function') {
+      return null;
+    }
+    const { error } = await favTable
+      .delete()
+      .eq('usuario_id', userId)
+      .eq('tipo', tipo)
+      .in('item_id', itemIds);
+    return error || null;
+  }
+
   /**
    * Sincroniza favoritos, carreras vistas, reseñas GP y ajustes con Supabase.
-   * - replaceRemote = false (login inicial): fusiona nube y local sin perder datos de otro dispositivo.
-   * - replaceRemote = true (usuario ya conectado / botón Sincronizar): replica en Supabase las bajas locales.
+   * - Recupera primero el estado remoto y valida cada lectura local antes de modificar nada.
+   * - Si falla cualquier lectura local, bloquea borrados y devuelve error explícito (nunca ok: true).
+   * - Nunca realiza borrados masivos por tipo sobre reseñas o ajustes.
+   * - replaceRemote = false (login inicial): fusiona nube y local sin eliminar datos remotos.
+   * - replaceRemote = true (usuario autenticado / botón Sincronizar): replica en Supabase las bajas locales.
    */
   async sincronizarFavoritosConSupabase({ replaceRemote = false } = {}) {
     try {
@@ -191,160 +239,188 @@ class AuthService {
         return { ok: false, error: 'Debes iniciar sesión con tu cuenta para sincronizar con la nube.' };
       }
 
-      // 1. Obtener estado local completo
-      const [driverFavs, teamFavs, watchedRaces, raceReviews, userSettings] = await Promise.all([
-        LocalStorageManager.obtenerFavoritos().catch(() => []),
-        LocalStorageManager.obtenerEscuderiasFavoritas().catch(() => []),
-        LocalStorageManager.obtenerCarrerasVistas().catch(() => []),
-        LocalStorageManager.obtenerCalificacionesCarreras?.().catch(() => ({})),
-        LocalStorageManager.obtenerAjustes?.().catch(() => null),
-      ]);
+      await LocalStorageManager.activarEspacioUsuario(user.id);
 
-      // 2. Preparar filas deseadas
-      const baseRows = [
-        ...driverFavs.map(id => ({ usuario_id: user.id, item_id: String(id), tipo: 'piloto' })),
-        ...teamFavs.map(id => ({ usuario_id: user.id, item_id: String(id), tipo: 'escuderia' })),
-        ...watchedRaces.map(id => ({ usuario_id: user.id, item_id: String(id), tipo: 'carrera_vista' })),
-      ];
-      const reviewRows = Object.entries(raceReviews || {}).map(([meetingId, rev]) => ({
-        usuario_id: user.id,
-        item_id: JSON.stringify({ id: meetingId, rating: rev.rating || 0, nota: rev.nota || '', timestamp: rev.timestamp || Date.now() }),
-        tipo: 'resena_gp',
-      }));
-      const settingsRows = userSettings
-        ? [{ usuario_id: user.id, item_id: JSON.stringify(userSettings), tipo: 'ajustes_usuario' }]
-        : [];
-      const mutableRows = [...reviewRows, ...settingsRows];
-      const allDesired = [...baseRows, ...mutableRows];
-
+      // 1. Recuperar primero los registros remotos antes de fusionar o decidir cambios
       const favTable = supabase.from('favoritos');
-      const warnings = [];
-
-      if (replaceRemote) {
-        // 3a. Leer nube actual para eliminar lo quitado localmente y subir lo nuevo
-        const { data: existingCloud, error: preFetchErr } = await supabase
-          .from('favoritos')
-          .select('item_id, tipo')
-          .eq('usuario_id', user.id);
-        if (preFetchErr) throw preFetchErr;
-
-        const desiredKeys = new Set(allDesired.map(r => `${r.tipo}::${r.item_id}`));
-        const staleByType = new Map();
-        for (const row of existingCloud || []) {
-          if (!desiredKeys.has(`${row.tipo}::${row.item_id}`)) {
-            if (!staleByType.has(row.tipo)) staleByType.set(row.tipo, []);
-            staleByType.get(row.tipo).push(row.item_id);
-          }
-        }
-
-        if (staleByType.size > 0 && typeof favTable.delete === 'function') {
-          for (const [tipo, ids] of staleByType.entries()) {
-            const { error: delErr } = await favTable
-              .delete()
-              .eq('usuario_id', user.id)
-              .eq('tipo', tipo)
-              .in('item_id', ids);
-            if (delErr) {
-              console.warn('[AuthService] Delete en Supabase:', delErr.message);
-              warnings.push(`No se pudo eliminar (${tipo}) en Supabase: ${delErr.message}`);
-            }
-          }
-        }
-
-        const existingKeys = new Set((existingCloud || []).map(r => `${r.tipo}::${r.item_id}`));
-        const toUpsert = allDesired.filter(r => !existingKeys.has(`${r.tipo}::${r.item_id}`));
-        if (toUpsert.length > 0) {
-          const { error: upsertErr } = await favTable
-            .upsert(toUpsert, { onConflict: 'usuario_id,item_id,tipo' });
-          if (upsertErr) {
-            console.warn('[AuthService] Upsert en Supabase:', upsertErr.message);
-            warnings.push(`No se pudo guardar en Supabase: ${upsertErr.message}`);
-          }
-        }
-
-        if (warnings.length > 0) {
-          return { ok: false, error: warnings.join(' | '), count: allDesired.length };
-        }
-        return { ok: true, count: allDesired.length };
-      }
-
-      // Modo fusión (inicio de sesión): subir base + mutables y descargar nube
-      if (baseRows.length > 0) {
-        const { error: upsertErr } = await favTable
-          .upsert(baseRows, { onConflict: 'usuario_id,item_id,tipo' });
-        if (upsertErr) {
-          console.warn('[AuthService] Upsert base en Supabase:', upsertErr.message);
-          warnings.push(upsertErr.message);
-        }
-      }
-
-      if (mutableRows.length > 0) {
-        if (typeof favTable.delete === 'function') {
-          try {
-            const { error: delErr } = await favTable
-              .delete()
-              .eq('usuario_id', user.id)
-              .in('tipo', ['resena_gp', 'ajustes_usuario']);
-            if (delErr) warnings.push(delErr.message);
-          } catch {}
-        }
-        const { error: mutErr } = await favTable
-          .upsert(mutableRows, { onConflict: 'usuario_id,item_id,tipo' });
-        if (mutErr) {
-          console.warn('[AuthService] Upsert mutables en Supabase:', mutErr.message);
-          warnings.push(mutErr.message);
-        }
-      }
-
-      // Descargar todos los registros asociados al usuario desde Supabase
-      const { data: cloudRecords, error: fetchErr } = await supabase
-        .from('favoritos')
+      const { data: cloudRecords, error: fetchErr } = await favTable
         .select('item_id, tipo')
         .eq('usuario_id', user.id);
 
       if (fetchErr) throw fetchErr;
+      const cloudList = Array.isArray(cloudRecords) ? cloudRecords : [];
 
-      // Fusionar en almacenamiento local
-      if (Array.isArray(cloudRecords)) {
-        for (const item of cloudRecords) {
-          if (item.tipo === 'piloto') {
-            await LocalStorageManager.guardarFavorito(item.item_id).catch(() => {});
-          } else if (item.tipo === 'escuderia') {
-            const currentTeams = await LocalStorageManager.obtenerEscuderiasFavoritas().catch(() => []);
-            if (!currentTeams.includes(item.item_id)) {
-              await LocalStorageManager.toggleEscuderiaFavorita(item.item_id).catch(() => {});
+      // 2. Leer estado local estricto por dominio (sin convertir errores de lectura en vacíos)
+      const local = await LocalStorageManager.obtenerEstadoSincronizacion();
+      const warnings = [];
+      let syncedCount = 0;
+
+      // 3. Reconciliar colecciones base (piloto, escuderia, carrera_vista)
+      const baseDomains = [
+        {
+          tipo: 'piloto',
+          state: local.drivers,
+          addLocal: id => LocalStorageManager.guardarFavorito(id),
+        },
+        {
+          tipo: 'escuderia',
+          state: local.teams,
+          addLocal: async id => {
+            const current = await LocalStorageManager.obtenerEscuderiasFavoritas();
+            if (!current.includes(id)) await LocalStorageManager.toggleEscuderiaFavorita(id);
+          },
+        },
+        {
+          tipo: 'carrera_vista',
+          state: local.watched,
+          addLocal: async id => {
+            const current = await LocalStorageManager.obtenerCarrerasVistas();
+            if (!current.includes(id)) await LocalStorageManager.toggleCarreraVista(id);
+          },
+        },
+      ];
+
+      for (const { tipo, state, addLocal } of baseDomains) {
+        if (!state.ok) {
+          warnings.push(`No se pudo leer localmente (${tipo}): ${state.error}`);
+          continue;
+        }
+        const localIds = state.value.map(id => String(id));
+        const localSet = new Set(localIds);
+        const remoteIds = new Set(cloudList.filter(r => r.tipo === tipo).map(r => String(r.item_id)));
+
+        const toInsert = localIds
+          .filter(id => !remoteIds.has(id))
+          .map(id => ({ usuario_id: user.id, item_id: id, tipo }));
+        if (toInsert.length > 0) {
+          const { error: upsertErr } = await favTable
+            .upsert(toInsert, { onConflict: 'usuario_id,item_id,tipo' });
+          if (upsertErr) {
+            console.warn('[AuthService] Upsert en Supabase:', upsertErr.message);
+            warnings.push(`No se pudo guardar (${tipo}) en Supabase: ${upsertErr.message}`);
+          }
+        }
+
+        if (replaceRemote) {
+          const staleIds = [...remoteIds].filter(id => !localSet.has(id));
+          const delErr = await this._deleteItemsByIds(favTable, user.id, tipo, staleIds);
+          if (delErr) {
+            console.warn('[AuthService] Delete en Supabase:', delErr.message);
+            warnings.push(`No se pudo eliminar (${tipo}) en Supabase: ${delErr.message}`);
+          }
+          syncedCount += localIds.length;
+        } else {
+          for (const remoteId of remoteIds) {
+            if (!localSet.has(remoteId)) {
+              await addLocal(remoteId).catch(() => {});
             }
-          } else if (item.tipo === 'carrera_vista') {
-            const watched = await LocalStorageManager.obtenerCarrerasVistas().catch(() => []);
-            if (!watched.includes(item.item_id)) {
-              await LocalStorageManager.toggleCarreraVista(item.item_id).catch(() => {});
+          }
+          syncedCount += new Set([...localIds, ...remoteIds]).size;
+        }
+      }
+
+      // 4. Reconciliar reseñas de GP por meetingId (nunca borrado masivo por tipo)
+      const remoteReviews = new Map();
+      for (const row of cloudList.filter(r => r.tipo === 'resena_gp')) {
+        try {
+          const parsed = JSON.parse(row.item_id);
+          if (!parsed?.id) continue;
+          const id = String(parsed.id);
+          const prev = remoteReviews.get(id) || { best: null, allItemIds: [] };
+          prev.allItemIds.push(row.item_id);
+          if (!prev.best || (parsed.timestamp || 0) >= (prev.best.parsed.timestamp || 0)) {
+            prev.best = { item_id: row.item_id, parsed };
+          }
+          remoteReviews.set(id, prev);
+        } catch {}
+      }
+
+      if (!local.reviews.ok) {
+        warnings.push(`No se pudo leer localmente (resena_gp): ${local.reviews.error}`);
+      } else {
+        const localReviews = local.reviews.value || {};
+        const mergedMeetingIds = new Set([...Object.keys(localReviews), ...remoteReviews.keys()]);
+        syncedCount += mergedMeetingIds.size;
+
+        for (const [meetingId, localRev] of Object.entries(localReviews)) {
+          const remoteEntry = remoteReviews.get(meetingId);
+          const localTs = localRev?.timestamp || 0;
+          const remoteTs = remoteEntry?.best?.parsed?.timestamp || 0;
+          if (!remoteEntry || localTs > remoteTs) {
+            const newItemId = JSON.stringify({
+              id: meetingId,
+              rating: localRev.rating || 0,
+              nota: localRev.nota || '',
+              timestamp: localTs || Date.now(),
+            });
+            if (!remoteEntry || remoteEntry.best?.item_id !== newItemId) {
+              const { error: mutErr } = await favTable
+                .upsert([{ usuario_id: user.id, item_id: newItemId, tipo: 'resena_gp' }], { onConflict: 'usuario_id,item_id,tipo' });
+              if (mutErr) {
+                console.warn('[AuthService] Upsert resena_gp en Supabase:', mutErr.message);
+                warnings.push(`No se pudo guardar en Supabase: ${mutErr.message}`);
+              } else if (remoteEntry) {
+                const superseded = remoteEntry.allItemIds.filter(id => id !== newItemId);
+                const delErr = await this._deleteItemsByIds(favTable, user.id, 'resena_gp', superseded);
+                if (delErr) warnings.push(`No se pudo limpiar versión previa (resena_gp): ${delErr.message}`);
+              }
             }
-          } else if (item.tipo === 'resena_gp') {
-            try {
-              const parsed = JSON.parse(item.item_id);
-              if (parsed?.id) {
-                const localRev = await LocalStorageManager.obtenerCalificacionCarrera?.(parsed.id);
-                if (!localRev || (parsed.timestamp || 0) > (localRev.timestamp || 0)) {
-                  await LocalStorageManager.guardarCalificacionCarrera?.(parsed.id, parsed.rating, parsed.nota);
-                }
-              }
-            } catch {}
-          } else if (item.tipo === 'ajustes_usuario') {
-            try {
-              const parsed = JSON.parse(item.item_id);
-              if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-                await LocalStorageManager.guardarAjustes?.(parsed);
-              }
-            } catch {}
+          }
+        }
+
+        for (const [meetingId, remoteEntry] of remoteReviews.entries()) {
+          const localRev = localReviews[meetingId];
+          const remoteTs = remoteEntry.best?.parsed?.timestamp || 0;
+          if (!localRev || remoteTs > (localRev.timestamp || 0)) {
+            await LocalStorageManager.guardarCalificacionCarrera?.(
+              meetingId,
+              remoteEntry.best.parsed.rating,
+              remoteEntry.best.parsed.nota,
+              remoteEntry.best.parsed.timestamp
+            );
           }
         }
       }
 
-      return {
-        ok: true,
-        count: cloudRecords?.length || allDesired.length,
-        ...(warnings.length > 0 ? { warning: warnings.join(' | ') } : {}),
-      };
+      // 5. Reconciliar ajustes de usuario (nunca borrado masivo por tipo)
+      const remoteSettingsRows = cloudList.filter(r => r.tipo === 'ajustes_usuario');
+      let remoteSettingsParsed = null;
+      for (const row of remoteSettingsRows) {
+        try {
+          const parsed = JSON.parse(row.item_id);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            remoteSettingsParsed = parsed;
+          }
+        } catch {}
+      }
+
+      if (!local.settings.ok) {
+        warnings.push(`No se pudo leer localmente (ajustes_usuario): ${local.settings.error}`);
+      } else if (!local.settings.present && remoteSettingsParsed) {
+        await LocalStorageManager.guardarAjustes?.(remoteSettingsParsed);
+        syncedCount += 1;
+      } else if (local.settings.value) {
+        const newSettingsId = JSON.stringify(local.settings.value);
+        syncedCount += 1;
+        if (!remoteSettingsRows.some(r => r.item_id === newSettingsId)) {
+          const { error: setErr } = await favTable
+            .upsert([{ usuario_id: user.id, item_id: newSettingsId, tipo: 'ajustes_usuario' }], { onConflict: 'usuario_id,item_id,tipo' });
+          if (setErr) {
+            console.warn('[AuthService] Upsert ajustes_usuario en Supabase:', setErr.message);
+            warnings.push(`No se pudo guardar en Supabase: ${setErr.message}`);
+          } else {
+            const superseded = remoteSettingsRows.map(r => r.item_id).filter(id => id !== newSettingsId);
+            const delErr = await this._deleteItemsByIds(favTable, user.id, 'ajustes_usuario', superseded);
+            if (delErr) warnings.push(`No se pudo limpiar versión previa (ajustes_usuario): ${delErr.message}`);
+          }
+        }
+      }
+
+      if (warnings.length > 0) {
+        return { ok: false, error: warnings.join(' | '), count: syncedCount };
+      }
+
+      return { ok: true, count: syncedCount };
     } catch (err) {
       console.warn('[AuthService] Error en sincronización con Supabase:', err.message);
       return { ok: false, error: err.message };
@@ -361,6 +437,8 @@ class AuthService {
     };
     this.isAuthenticated = false;
     this.token = null;
+    this._profileSyncedForUid = null;
+    await LocalStorageManager.activarEspacioUsuario(null).catch(() => {});
     await LocalStorageManager.guardarPerfil({ nombre: 'Aficionado F1', tag: '@f1fan' }).catch(() => {});
     return this.currentUser;
   }
@@ -373,6 +451,7 @@ class AuthService {
     }
     this.isAuthenticated = false;
     this.token = null;
+    this._profileSyncedForUid = null;
     this.currentUser = {
       id: 'guest_fan',
       nombre: 'Aficionado F1',
@@ -380,6 +459,7 @@ class AuthService {
       isGuest: true,
       tag: '@f1fan',
     };
+    await LocalStorageManager.activarEspacioUsuario(null).catch(() => {});
     await LocalStorageManager.guardarPerfil({ nombre: 'Aficionado F1', tag: '@f1fan' }).catch(() => {});
   }
 }

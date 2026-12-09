@@ -40,8 +40,8 @@ function matchesDriver(record, id) {
     .some(value => value !== undefined && String(value).toLowerCase() === String(id).toLowerCase());
 }
 
-function teamIds(raw) {
-  const list = raw === null ? ['mercedes', 'mclaren'] : JSON.parse(raw);
+function teamIds(raw, allowDefaults = true) {
+  const list = raw === null ? (allowDefaults ? ['mercedes', 'mclaren'] : []) : JSON.parse(raw);
   if (!Array.isArray(list)) throw new Error('Escuderías guardadas no válidas.');
   return [...new Set(list.map(item => {
     const id = typeof item === 'object' && item ? item.idEscuderia ?? item.constructorId ?? item.id : item;
@@ -104,6 +104,72 @@ class LocalStorageManager {
   static WATCHED_RACES_KEY = '@f1fan_watched_races';
   static RACE_REVIEWS_KEY = '@f1fan_race_reviews';
   static USER_PROFILE_KEY = '@f1fan_user_profile';
+
+  _storageScope = null;
+
+  _scopedKey(baseKey, scope = this._storageScope) {
+    if (!scope) return baseKey;
+    const suffix = String(baseKey).replace(/^@f1fan_/, '');
+    return `@f1fan_u_${scope}_${suffix}`;
+  }
+
+  /**
+   * Cambia el espacio de almacenamiento privado activo (null para invitado o userId para cuenta).
+   * Evita mezcla de favoritos/reseñas/ajustes entre cuentas en el mismo dispositivo.
+   */
+  async activarEspacioUsuario(userId) {
+    const nextScope = userId ? String(userId).trim() : null;
+    return updatePreferences(async () => {
+      if (!nextScope) {
+        if (this._storageScope !== null) {
+          this._storageScope = null;
+          notifyPreferences();
+        }
+        return;
+      }
+      const initKey = `@f1fan_u_${nextScope}_initialized`;
+      const alreadyInitialized = await AsyncStorage.getItem(initKey);
+      const changed = this._storageScope !== nextScope;
+      this._storageScope = nextScope;
+      if (!alreadyInitialized) {
+        // Migrar datos de invitado previos a esta primera cuenta y limpiar espacio de invitado
+        // para que un usuario posterior no herede los datos de quien usó el dispositivo antes.
+        const guestPrivateKeys = [
+          LocalStorageManager.FAVORITE_DRIVERS_KEY,
+          LocalStorageManager.FAVORITES_KEY,
+          LocalStorageManager.FAVORITE_TEAMS_KEY,
+          LocalStorageManager.WATCHED_RACES_KEY,
+          LocalStorageManager.RACE_REVIEWS_KEY,
+          LocalStorageManager.SETTINGS_KEY,
+          LocalStorageManager.ALERTS_KEY,
+        ];
+        const guestDriversRaw = await AsyncStorage.getItem(LocalStorageManager.FAVORITE_DRIVERS_KEY);
+        const guestLegacyRaw = await AsyncStorage.getItem(LocalStorageManager.FAVORITES_KEY);
+        if (guestDriversRaw === null && guestLegacyRaw !== null) {
+          const migratedDrivers = driverRecords(guestLegacyRaw);
+          await AsyncStorage.setItem(this._scopedKey(LocalStorageManager.FAVORITE_DRIVERS_KEY, nextScope), JSON.stringify(migratedDrivers));
+        }
+        for (const baseKey of [
+          LocalStorageManager.FAVORITE_DRIVERS_KEY,
+          LocalStorageManager.FAVORITE_TEAMS_KEY,
+          LocalStorageManager.WATCHED_RACES_KEY,
+          LocalStorageManager.RACE_REVIEWS_KEY,
+          LocalStorageManager.SETTINGS_KEY,
+          LocalStorageManager.ALERTS_KEY,
+        ]) {
+          const raw = await AsyncStorage.getItem(baseKey);
+          if (raw !== null) {
+            await AsyncStorage.setItem(this._scopedKey(baseKey, nextScope), raw);
+          }
+        }
+        await AsyncStorage.setItem(initKey, '1');
+        for (const baseKey of [...guestPrivateKeys, LocalStorageManager.USER_PROFILE_KEY]) {
+          await AsyncStorage.removeItem(baseKey);
+        }
+      }
+      if (changed) notifyPreferences();
+    });
+  }
 
   /** Preferencias sin TTL, independientes de la caché deportiva y de favoritos.
    * La disponibilidad del año se valida con Jolpica en el consumidor.
@@ -231,7 +297,7 @@ class LocalStorageManager {
         // la identidad estable ni el nombre que ya conocemos.
         const updated = Object.assign({}, ...matching, record);
         const records = [updated, ...previous.filter(entry => !sameDriver(entry, record))];
-        await AsyncStorage.setItem(LocalStorageManager.FAVORITE_DRIVERS_KEY, JSON.stringify(records));
+        await AsyncStorage.setItem(this._scopedKey(LocalStorageManager.FAVORITE_DRIVERS_KEY), JSON.stringify(records));
         notifyPreferences();
         return true;
       } catch (error) {
@@ -252,15 +318,17 @@ class LocalStorageManager {
 
   // Se ejecuta dentro de la cola: migración y cambios no pueden sobrescribirse.
   async _leerColeccionFavoritos() {
-    const raw = await AsyncStorage.getItem(LocalStorageManager.FAVORITE_DRIVERS_KEY);
+    const driversKey = this._scopedKey(LocalStorageManager.FAVORITE_DRIVERS_KEY);
+    const raw = await AsyncStorage.getItem(driversKey);
     if (raw !== null) {
       if (!Array.isArray(JSON.parse(raw))) throw new Error('Colección de favoritos no válida.');
       return driverRecords(raw); // [] es definitivo; nunca se recupera el favorito antiguo.
     }
+    if (this._storageScope) return [];
     const legacy = await AsyncStorage.getItem(LocalStorageManager.FAVORITES_KEY);
     const records = driverRecords(legacy);
     if (legacy !== null) {
-      await AsyncStorage.setItem(LocalStorageManager.FAVORITE_DRIVERS_KEY, JSON.stringify(records));
+      await AsyncStorage.setItem(driversKey, JSON.stringify(records));
     }
     // Se conserva la clave antigua como respaldo, pero no se vuelve a consultar
     // cuando existe la colección nueva, incluso si quedó vacía.
@@ -293,7 +361,7 @@ class LocalStorageManager {
         const ids = Array.isArray(pilotoId) ? pilotoId : [pilotoId];
         const remaining = actual.filter(record => !ids.some(id => matchesDriver(record, id)));
         if (remaining.length !== actual.length) {
-          await AsyncStorage.setItem(LocalStorageManager.FAVORITE_DRIVERS_KEY, JSON.stringify(remaining));
+          await AsyncStorage.setItem(this._scopedKey(LocalStorageManager.FAVORITE_DRIVERS_KEY), JSON.stringify(remaining));
           notifyPreferences();
         }
         return true;
@@ -325,7 +393,10 @@ class LocalStorageManager {
    */
   async obtenerEscuderiasFavoritas() {
     try {
-      return teamIds(await AsyncStorage.getItem(LocalStorageManager.FAVORITE_TEAMS_KEY));
+      return teamIds(
+        await AsyncStorage.getItem(this._scopedKey(LocalStorageManager.FAVORITE_TEAMS_KEY)),
+        !this._storageScope
+      );
     } catch (error) {
       console.warn('[LocalStorageManager] Error al obtener escuderías favoritas:', error);
       throw new Error('No se pudieron leer las escuderías favoritas guardadas.');
@@ -342,9 +413,10 @@ class LocalStorageManager {
   async toggleEscuderiaFavorita(equipoId) {
     return updatePreferences(async () => {
       const id = teamIds(JSON.stringify([equipoId]))[0];
+      const teamsKey = this._scopedKey(LocalStorageManager.FAVORITE_TEAMS_KEY);
       let raw;
       try {
-        raw = await AsyncStorage.getItem(LocalStorageManager.FAVORITE_TEAMS_KEY);
+        raw = await AsyncStorage.getItem(teamsKey);
       } catch (error) {
         console.warn('[LocalStorageManager] Error al leer escuderías favoritas:', error);
         throw new Error('No se pudieron leer las escuderías favoritas guardadas.');
@@ -352,7 +424,7 @@ class LocalStorageManager {
       let lista;
       let reparada = false;
       try {
-        lista = teamIds(raw);
+        lista = teamIds(raw, !this._storageScope);
       } catch (error) {
         console.warn('[LocalStorageManager] Escuderías favoritas guardadas no válidas; se reemplazan:', error);
         lista = [];
@@ -360,7 +432,7 @@ class LocalStorageManager {
       }
       const nuevaLista = lista.includes(id) ? lista.filter(item => item !== id) : [...lista, id];
       try {
-        await AsyncStorage.setItem(LocalStorageManager.FAVORITE_TEAMS_KEY, JSON.stringify(nuevaLista));
+        await AsyncStorage.setItem(teamsKey, JSON.stringify(nuevaLista));
       } catch (error) {
         console.warn('[LocalStorageManager] Error al guardar escuderías favoritas:', error);
         if (reparada) throw new Error('No se pudieron guardar las escuderías favoritas.');
@@ -377,7 +449,7 @@ class LocalStorageManager {
    * JSON corrupto se usan los valores predeterminados.
    */
   async _leerPreferencia(clave, predeterminados) {
-    const data = await AsyncStorage.getItem(clave);
+    const data = await AsyncStorage.getItem(this._scopedKey(clave));
     if (!data) return { ...predeterminados };
     try {
       const parsed = JSON.parse(data);
@@ -407,7 +479,7 @@ class LocalStorageManager {
         // Si la lectura falla no se escribe: los predeterminados pisarían los ajustes reales.
         const actual = await this._leerPreferencia(LocalStorageManager.SETTINGS_KEY, AJUSTES_PREDETERMINADOS);
         const updated = { ...AJUSTES_PREDETERMINADOS, ...actual, ...nuevosAjustes };
-        await AsyncStorage.setItem(LocalStorageManager.SETTINGS_KEY, JSON.stringify(updated));
+        await AsyncStorage.setItem(this._scopedKey(LocalStorageManager.SETTINGS_KEY), JSON.stringify(updated));
         notifyPreferences();
         return updated;
       } catch (e) {
@@ -433,7 +505,7 @@ class LocalStorageManager {
         // Si la lectura falla no se escribe: los predeterminados pisarían las alertas reales.
         const actual = await this._leerPreferencia(LocalStorageManager.ALERTS_KEY, ALERTAS_PREDETERMINADAS);
         const updated = { ...ALERTAS_PREDETERMINADAS, ...actual, ...nuevasAlertas };
-        await AsyncStorage.setItem(LocalStorageManager.ALERTS_KEY, JSON.stringify(updated));
+        await AsyncStorage.setItem(this._scopedKey(LocalStorageManager.ALERTS_KEY), JSON.stringify(updated));
         notifyPreferences();
         return updated;
       } catch (e) {
@@ -445,12 +517,17 @@ class LocalStorageManager {
   /**
    * Gestión de Carreras Vistas (Seguimiento del Aficionado)
    */
+  async _leerCarrerasVistasEstricto() {
+    const raw = await AsyncStorage.getItem(this._scopedKey(LocalStorageManager.WATCHED_RACES_KEY));
+    if (raw === null) return { list: [], present: false };
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) throw new Error('Carreras vistas no válidas.');
+    return { list: parsed, present: true };
+  }
+
   async obtenerCarrerasVistas() {
     try {
-      const data = await AsyncStorage.getItem(LocalStorageManager.WATCHED_RACES_KEY);
-      if (!data) return [];
-      const list = JSON.parse(data);
-      return Array.isArray(list) ? list : [];
+      return (await this._leerCarrerasVistasEstricto()).list;
     } catch (e) {
       return [];
     }
@@ -460,7 +537,7 @@ class LocalStorageManager {
     return updatePreferences(async () => {
       try {
         const id = String(meetingId).trim();
-        const current = await this.obtenerCarrerasVistas();
+        const { list: current } = await this._leerCarrerasVistasEstricto();
         const index = current.indexOf(id);
         let updated;
         if (index >= 0) {
@@ -468,7 +545,7 @@ class LocalStorageManager {
         } else {
           updated = [...current, id];
         }
-        await AsyncStorage.setItem(LocalStorageManager.WATCHED_RACES_KEY, JSON.stringify(updated));
+        await AsyncStorage.setItem(this._scopedKey(LocalStorageManager.WATCHED_RACES_KEY), JSON.stringify(updated));
         notifyPreferences();
         return updated;
       } catch (e) {
@@ -491,11 +568,19 @@ class LocalStorageManager {
   /**
    * Calificaciones y notas de Grandes Premios
    */
+  async _leerCalificacionesEstricto() {
+    const raw = await AsyncStorage.getItem(this._scopedKey(LocalStorageManager.RACE_REVIEWS_KEY));
+    if (raw === null) return { reviews: {}, present: false };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Reseñas de GP no válidas.');
+    }
+    return { reviews: parsed, present: true };
+  }
+
   async obtenerCalificacionesCarreras() {
     try {
-      const data = await AsyncStorage.getItem(LocalStorageManager.RACE_REVIEWS_KEY);
-      if (!data) return {};
-      return JSON.parse(data) || {};
+      return (await this._leerCalificacionesEstricto()).reviews;
     } catch {
       return {};
     }
@@ -511,17 +596,17 @@ class LocalStorageManager {
     }
   }
 
-  async guardarCalificacionCarrera(meetingId, rating, nota = '') {
+  async guardarCalificacionCarrera(meetingId, rating, nota = '', customTimestamp = null) {
     return updatePreferences(async () => {
       try {
         const id = String(meetingId).trim();
-        const all = await this.obtenerCalificacionesCarreras();
+        const { reviews: all } = await this._leerCalificacionesEstricto();
         all[id] = {
           rating: Number(rating) || 0,
           nota: String(nota || '').trim(),
-          timestamp: Date.now()
+          timestamp: Number.isFinite(customTimestamp) ? customTimestamp : Date.now()
         };
-        await AsyncStorage.setItem(LocalStorageManager.RACE_REVIEWS_KEY, JSON.stringify(all));
+        await AsyncStorage.setItem(this._scopedKey(LocalStorageManager.RACE_REVIEWS_KEY), JSON.stringify(all));
         notifyPreferences();
         return all[id];
       } catch (e) {
@@ -532,11 +617,58 @@ class LocalStorageManager {
   }
 
   /**
+   * Lectura estricta del estado privado del espacio activo para sincronización con Supabase.
+   * Nunca convierte un fallo de lectura en colección vacía.
+   */
+  async obtenerEstadoSincronizacion() {
+    return updatePreferences(async () => {
+      const safeDomain = async (fn) => {
+        try {
+          return { ok: true, ...(await fn()) };
+        } catch (error) {
+          return { ok: false, error: error.message };
+        }
+      };
+
+      const [drivers, teams, watched, reviews, settings] = await Promise.all([
+        safeDomain(async () => {
+          const raw = await AsyncStorage.getItem(this._scopedKey(LocalStorageManager.FAVORITE_DRIVERS_KEY));
+          const list = await this._leerColeccionFavoritos();
+          return { value: list.map(r => r.idPiloto), present: raw !== null };
+        }),
+        safeDomain(async () => {
+          const raw = await AsyncStorage.getItem(this._scopedKey(LocalStorageManager.FAVORITE_TEAMS_KEY));
+          return { value: teamIds(raw, !this._storageScope), present: raw !== null };
+        }),
+        safeDomain(async () => {
+          const { list, present } = await this._leerCarrerasVistasEstricto();
+          return { value: list, present };
+        }),
+        safeDomain(async () => {
+          const { reviews: map, present } = await this._leerCalificacionesEstricto();
+          return { value: map, present };
+        }),
+        safeDomain(async () => {
+          const raw = await AsyncStorage.getItem(this._scopedKey(LocalStorageManager.SETTINGS_KEY));
+          if (raw === null) return { value: null, present: false };
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new Error('Ajustes guardados no válidos.');
+          }
+          return { value: { ...AJUSTES_PREDETERMINADOS, ...parsed }, present: true };
+        }),
+      ]);
+
+      return { drivers, teams, watched, reviews, settings };
+    });
+  }
+
+  /**
    * Perfil local personalizado del aficionado
    */
   async obtenerPerfil() {
     try {
-      const data = await AsyncStorage.getItem(LocalStorageManager.USER_PROFILE_KEY);
+      const data = await AsyncStorage.getItem(this._scopedKey(LocalStorageManager.USER_PROFILE_KEY));
       if (!data) return { nombre: 'Aficionado', tag: '@f1fan', bio: 'Aficionado F1' };
       return JSON.parse(data);
     } catch {
@@ -549,7 +681,7 @@ class LocalStorageManager {
       try {
         const actual = await this.obtenerPerfil();
         const updated = { ...actual, ...nuevosDatos };
-        await AsyncStorage.setItem(LocalStorageManager.USER_PROFILE_KEY, JSON.stringify(updated));
+        await AsyncStorage.setItem(this._scopedKey(LocalStorageManager.USER_PROFILE_KEY), JSON.stringify(updated));
         notifyPreferences();
         return updated;
       } catch (e) {
