@@ -4,6 +4,8 @@ import { render, screen, fireEvent } from '@testing-library/react-native';
 import MasScreen from '../../src/features/home/screens/MasScreen';
 import { getLatestNews } from '../../src/core/services/NewsService';
 
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+
 jest.mock('../../src/core/services/NewsService', () => ({
   getLatestNews: jest.fn(),
   NEWS_SOURCE_LABEL: 'Motorsport.com',

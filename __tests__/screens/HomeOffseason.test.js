@@ -9,6 +9,8 @@ import { getTrackOutlineForRace } from '../../src/core/services/TrackOutlineServ
 import { adaptSeasonCalendar, unavailableNextRace } from '../../src/core/services/JolpicaCalendarAdapter';
 import { calendarRace } from '../fixtures/calendar';
 
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+
 jest.mock('../../src/core/services/F1DataService', () => ({
   getNextRace: jest.fn(),
   getCalendarSnapshot: jest.fn(),
