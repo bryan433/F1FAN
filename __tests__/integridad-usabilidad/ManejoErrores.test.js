@@ -3,19 +3,19 @@ import { Alert, Animated, View } from 'react-native';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import App from '../../App';
-import MasScreen from '../../src/screens/MasScreen';
-import HomeScreen from '../../src/screens/HomeScreen';
-import CalendarioScreen from '../../src/screens/CalendarioScreen';
-import ClasificacionScreen from '../../src/screens/ClasificacionScreen';
-import ComparadorScreen from '../../src/screens/ComparadorScreen';
-import DetalleGPScreen from '../../src/screens/DetalleGPScreen';
-import HistorialWebScreen from '../../src/screens/HistorialWebScreen';
-import FavoritosScreen from '../../src/screens/FavoritosScreen';
-import LiveScreen from '../../src/screens/LiveScreen';
-import PerfilScreen from '../../src/screens/PerfilScreen';
-import F1DataService from '../../src/services/F1DataService';
-import OpenF1Client from '../../src/services/OpenF1Client';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import MasScreen from '../../src/features/home/screens/MasScreen';
+import HomeScreen from '../../src/features/home/screens/HomeScreen';
+import CalendarioScreen from '../../src/features/races/screens/CalendarioScreen';
+import ClasificacionScreen from '../../src/features/standings/screens/ClasificacionScreen';
+import ComparadorScreen from '../../src/features/standings/screens/ComparadorScreen';
+import DetalleGPScreen from '../../src/features/races/screens/DetalleGPScreen';
+import HistorialWebScreen from '../../src/features/home/screens/HistorialWebScreen';
+import FavoritosScreen from '../../src/features/user/screens/FavoritosScreen';
+import LiveScreen from '../../src/features/telemetry/screens/LiveScreen';
+import PerfilScreen from '../../src/features/user/screens/PerfilScreen';
+import F1DataService from '../../src/core/services/F1DataService';
+import OpenF1Client from '../../src/core/services/OpenF1Client';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 import { calendarRace } from '../fixtures/calendar';
 import {
   AHORA, CLAVES, MODOS_FALLO, crearServidor, servidorConFallo, navegacionFalsa, reiniciarServicios,
@@ -31,7 +31,7 @@ jest.mock('@expo/vector-icons', () => {
   return { Ionicons: ({ name }) => <Text testID={`icon-${name}`}>{name}</Text> };
 });
 // Más se sustituye por un componente controlable para provocar un fallo de render dentro de App.
-jest.mock('../../src/screens/MasScreen', () => ({ __esModule: true, default: jest.fn(() => null) }));
+jest.mock('../../src/features/home/screens/MasScreen', () => ({ __esModule: true, default: jest.fn(() => null) }));
 
 const DATOS_FICTICIOS = /Russell|RUSSELL|Verstappen|VERSTAPPEN|Norris|NORRIS|Leclerc|Piastri|Singapur|Marina Bay/;
 const AVISO_CONEXION_O_CACHE = /sin conexión|verificar la conexión|última copia guardada|datos guardados en caché|caché local/i;
@@ -57,7 +57,7 @@ describe('Fallos de red y de contenido por pantalla', () => {
   const PANTALLAS = [
     { nombre: 'Inicio', crear: () => <HomeScreen navigation={navegacionFalsa()} />, error: 'No se pudo consultar el próximo Gran Premio.', reintentar: 'Reintentar', datos: 'GP de prueba' },
     { nombre: 'Calendario', crear: () => <CalendarioScreen navigation={navegacionFalsa()} />, error: 'No se pudo cargar el calendario.', reintentar: 'Reintentar', datos: 'GP de prueba' },
-    { nombre: 'Clasificación', crear: () => <ClasificacionScreen navigation={navegacionFalsa()} />, error: /^Pilotos: No se pudo actualizar/, reintentar: 'Reintentar / Actualizar', datos: 'A. PRUEBA' },
+    { nombre: 'Clasificación', crear: () => <ClasificacionScreen navigation={navegacionFalsa()} />, error: 'No se pudo actualizar. Los datos no están disponibles.', reintentar: 'Actualizar clasificación', datos: 'A. PRUEBA' },
     { nombre: 'Comparador', crear: () => <ComparadorScreen navigation={navegacionFalsa()} route={{ params: {} }} />, error: /^No se pudo actualizar la comparación/, reintentar: 'Reintentar / Actualizar', datos: 'PRUEBA' },
     { nombre: 'Historial', crear: () => <HistorialWebScreen navigation={navegacionFalsa()} />, error: 'No se pudieron cargar las temporadas de Jolpica.', reintentar: 'Reintentar', datos: 'Italian Grand Prix' },
   ];
@@ -112,14 +112,14 @@ describe('Fallos de red y de contenido por pantalla', () => {
     expect(await screen.findByText('Piloto de ensayo')).toBeTruthy();
   });
 
-  test.each(MODOS_FALLO)('En Vivo ante %s: mantiene la advertencia de demostración y no afirma mostrar una caché', async (_modo, falla) => {
+  test.each(MODOS_FALLO)('En Vivo ante %s: no muestra una torre ficticia ni afirma disponer de datos', async (_modo, falla) => {
     global.fetch = jest.fn(falla);
     render(<LiveScreen navigation={navegacionFalsa()} />);
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
     await vaciarMicrotareas();
-    expect(screen.getByText(/^DATOS DE DEMOSTRACIÓN: tiempos, posiciones, telemetría y radio simulados/)).toBeTruthy();
-    expect(screen.getByText('DEMOSTRACIÓN • MARINA BAY')).toBeTruthy();
-    expect(screen.queryByText(/Modo sin conexión|datos guardados en caché/)).toBeNull();
+    expect(screen.getByText(/OpenF1 no tiene resultados|No se pudo consultar OpenF1/)).toBeTruthy();
+    expect(screen.getByText('OPENF1 • ÚLTIMA SESIÓN DISPONIBLE')).toBeTruthy();
+    expect(screen.queryByText(DATOS_FICTICIOS)).toBeNull();
   });
 
   test('Calendario: una consulta sin respuesta se cancela a los 10 s y muestra el error con reintento', async () => {
@@ -161,11 +161,11 @@ describe('Controles de reintento accesibles', () => {
 
   // DEFECTO: el botón "Reintentar / Actualizar" de Clasificación y Comparador es un TouchableOpacity sin accessibilityRole.
   test.each([
-    ['Clasificación', () => <ClasificacionScreen navigation={navegacionFalsa()} />, /^Pilotos: No se pudo actualizar/],
-    ['Comparador', () => <ComparadorScreen navigation={navegacionFalsa()} route={{ params: {} }} />, /^No se pudo actualizar la comparación/],
-  ])('%s: tras un error ofrece un reintento con rol button y nombre accesible', async (_nombre, crear, error) => {
+    ['Clasificación', () => <ClasificacionScreen navigation={navegacionFalsa()} />, 'No se pudo actualizar. Los datos no están disponibles.', /Actualizar clasificación/],
+    ['Comparador', () => <ComparadorScreen navigation={navegacionFalsa()} route={{ params: {} }} />, /^No se pudo actualizar la comparación/, /Reintentar/],
+  ])('%s: tras un error ofrece un reintento con rol button y nombre accesible', async (_nombre, crear, error, boton) => {
     await conFallo(crear, error);
-    expect(screen.queryAllByRole('button', { name: /Reintentar/ })).toHaveLength(1);
+    expect(screen.queryAllByRole('button', { name: boton })).toHaveLength(1);
   });
 
   // DEFECTO: Favoritos (aviso de consulta) y Detalle GP (resultados) muestran el error sin ningún control de reintento.
@@ -179,7 +179,7 @@ describe('Controles de reintento accesibles', () => {
 
   // DEFECTO: Clasificación, Comparador y Detalle GP muestran al usuario el mensaje técnico de la excepción (en inglés).
   test.each([
-    ['Clasificación', () => <ClasificacionScreen navigation={navegacionFalsa()} />, /^Pilotos: No se pudo actualizar/, null],
+    ['Clasificación', () => <ClasificacionScreen navigation={navegacionFalsa()} />, 'No se pudo actualizar. Los datos no están disponibles.', null],
     ['Comparador', () => <ComparadorScreen navigation={navegacionFalsa()} route={{ params: {} }} />, /^No se pudo actualizar la comparación/, null],
     ['Detalle GP', () => <DetalleGPScreen route={{ params: { meeting: meetingOpenF1() } }} navigation={navegacionFalsa()} />, /^Resultados no disponibles/, () => fireEvent.press(screen.getByText('Carrera'))],
   ])('%s: un fallo de red no expone textos técnicos en inglés al usuario', async (_nombre, crear, error, preparar) => {

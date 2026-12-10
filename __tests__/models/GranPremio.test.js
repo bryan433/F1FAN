@@ -1,4 +1,4 @@
-import { GranPremio } from '../../src/models/GranPremio';
+import { GranPremio } from '../../src/core/models/GranPremio';
 
 beforeEach(() => {
   jest.useFakeTimers();

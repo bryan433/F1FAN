@@ -1,18 +1,18 @@
-import F1DataService from '../../src/services/F1DataService';
-import { getSeasonHistory, getSeasons } from '../../src/services/JolpicaService';
-import { getDriverHeadshots, buildHeadshotMaps } from '../../src/services/DriverHeadshotService';
+import F1DataService from '../../src/core/services/F1DataService';
+import { getSeasonHistory, getSeasons } from '../../src/core/services/JolpicaService';
+import { getDriverHeadshots, buildHeadshotMaps } from '../../src/core/services/DriverHeadshotService';
 import {
   getOffseasonSummary, resolveOffseasonYear, isSeasonFinished,
-} from '../../src/services/HomeOffseasonService';
-import { unavailableNextRace } from '../../src/services/JolpicaCalendarAdapter';
+} from '../../src/core/services/HomeOffseasonService';
+import { unavailableNextRace } from '../../src/core/services/JolpicaCalendarAdapter';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
-jest.mock('../../src/services/F1DataService', () => ({
+jest.mock('../../src/core/services/F1DataService', () => ({
   __esModule: true, default: { getCalendarSnapshot: jest.fn(), getChampionshipStandings: jest.fn() },
 }));
-jest.mock('../../src/services/JolpicaService', () => ({ getSeasonHistory: jest.fn(), getSeasons: jest.fn() }));
-jest.mock('../../src/services/DriverHeadshotService', () => ({
-  ...jest.requireActual('../../src/services/DriverHeadshotService'),
+jest.mock('../../src/core/services/JolpicaService', () => ({ getSeasonHistory: jest.fn(), getSeasons: jest.fn() }));
+jest.mock('../../src/core/services/DriverHeadshotService', () => ({
+  ...jest.requireActual('../../src/core/services/DriverHeadshotService'),
   getDriverHeadshots: jest.fn(),
 }));
 

@@ -1,9 +1,9 @@
-import OpenF1Client, { buildQueryString, DEFAULT_TIMEOUT_MS, SLOW_TIMEOUT_MS } from '../../src/services/OpenF1Client';
+import OpenF1Client, { buildQueryString, DEFAULT_TIMEOUT_MS, SLOW_TIMEOUT_MS } from '../../src/core/services/OpenF1Client';
 import {
   getTrackOutline, getMeetingsForYear, filterMeetings, getSearchableSeasons, parseOpenF1Date,
   sessionCandidates, pickReferenceLap, cleanLocationPoints, TRACK_ERROR_MESSAGES, TRACK_PROGRESS,
-} from '../../src/services/OpenF1TrackService';
-import { normalizeTrackPoints, samplePoints, closeLoopIfNear, TRACK_CANVAS } from '../../src/utils/trackGeometry';
+} from '../../src/core/services/OpenF1TrackService';
+import { normalizeTrackPoints, samplePoints, closeLoopIfNear, TRACK_CANVAS } from '../../src/core/utils/trackGeometry';
 import {
   BASE_OPENF1, MEETINGS_2026, meetingOpenF1, sessionOpenF1, lapOpenF1, locationLoop, openF1Server, httpError,
 } from '../fixtures/openf1';
@@ -130,6 +130,38 @@ describe('OpenF1Client: filtros de comparación y vueltas', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  test('consulta clima y control de carrera filtrados por sesión', async () => {
+    global.fetch = openF1Server({ '/weather': [], '/race_control': [] });
+    await OpenF1Client.getWeather({ session_key: 9472 });
+    await OpenF1Client.getRaceControl({ session_key: 9472 });
+    expect(rutasDe(global.fetch)).toEqual([
+      '/weather?session_key=9472',
+      '/race_control?session_key=9472',
+    ]);
+  });
+
+  test('serializa solicitudes concurrentes para respetar el intervalo global', async () => {
+    Date.now.mockRestore();
+    OpenF1Client.minIntervalMs = 20;
+    OpenF1Client.lastRequestTimestamp = 0;
+    const server = openF1Server({ '/weather': [], '/race_control': [], '/laps': [] });
+    const requestTimes = [];
+    global.fetch = jest.fn(url => {
+      requestTimes.push(Date.now());
+      return server(url);
+    });
+
+    await Promise.all([
+      OpenF1Client.getWeather({ session_key: 9472 }),
+      OpenF1Client.getRaceControl({ session_key: 9472 }),
+      OpenF1Client.getLaps({ session_key: 9472 }),
+    ]);
+
+    expect(requestTimes).toHaveLength(3);
+    expect(requestTimes[1] - requestTimes[0]).toBeGreaterThanOrEqual(15);
+    expect(requestTimes[2] - requestTimes[1]).toBeGreaterThanOrEqual(15);
   });
 
   test('un error HTTP conserva el código de estado para distinguir "sin resultados" (404)', async () => {

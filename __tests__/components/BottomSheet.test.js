@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { AccessibilityInfo, Animated, BackHandler, StyleSheet, Text } from 'react-native';
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
-import BottomSheet from '../../src/components/BottomSheet';
-import { project, rubberband } from '../../src/utils/motion';
+import BottomSheet from '../../src/core/components/BottomSheet';
+import { project, rubberband } from '../../src/core/utils/motion';
 
 jest.mock('@expo/vector-icons', () => {
   const React = require('react');

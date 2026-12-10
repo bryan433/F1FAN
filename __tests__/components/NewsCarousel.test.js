@@ -1,8 +1,8 @@
 import React from 'react';
 import { AccessibilityInfo, Animated, Linking, ScrollView, StyleSheet } from 'react-native';
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
-import NewsCarousel, { releaseIndex, trackPosition, snapVelocity, DRAG_THRESHOLD } from '../../src/components/NewsCarousel';
-import { project, rubberband } from '../../src/utils/motion';
+import NewsCarousel, { releaseIndex, trackPosition, snapVelocity, DRAG_THRESHOLD } from '../../src/core/components/NewsCarousel';
+import { project, rubberband } from '../../src/core/utils/motion';
 
 jest.mock('@expo/vector-icons', () => {
   const React = require('react');

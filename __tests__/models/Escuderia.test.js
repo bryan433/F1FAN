@@ -1,4 +1,4 @@
-import { Escuderia } from '../../src/models/Escuderia';
+import { Escuderia } from '../../src/core/models/Escuderia';
 
 test('los equipos sin plantilla suministrada tienen listas de pilotos independientes', () => {
   const first = new Escuderia({ idEscuderia: 'equipo_a', nombre: 'Equipo A' });

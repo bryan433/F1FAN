@@ -4,13 +4,13 @@ import React from 'react';
 import { Alert, Animated, Text } from 'react-native';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import ErrorBoundary from '../../src/components/ErrorBoundary';
-import DriverCard from '../../src/components/DriverCard';
-import ClasificacionScreen from '../../src/screens/ClasificacionScreen';
-import FavoritosScreen from '../../src/screens/FavoritosScreen';
-import PerfilScreen from '../../src/screens/PerfilScreen';
-import PerfilPilotoScreen from '../../src/screens/PerfilPilotoScreen';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import ErrorBoundary from '../../src/core/components/ErrorBoundary';
+import DriverCard from '../../src/features/standings/components/DriverCard';
+import ClasificacionScreen from '../../src/features/standings/screens/ClasificacionScreen';
+import FavoritosScreen from '../../src/features/user/screens/FavoritosScreen';
+import PerfilScreen from '../../src/features/user/screens/PerfilScreen';
+import PerfilPilotoScreen from '../../src/features/standings/screens/PerfilPilotoScreen';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 import { mockStandingsFetch } from '../fixtures/jolpicaStandings';
 import { CLAVES, navegacionFalsa } from '../integridad-usabilidad/helpers/entorno';
 
@@ -172,7 +172,10 @@ describe('IU-03: un interruptor no pisa las preferencias guardadas si falló la 
     fireEvent(interruptor, 'valueChange', !interruptor.props.value);
     await vaciarMicrotareas();
 
-    expect(await leerJSON(clave)).toEqual({ ...guardado, ...cambio });
+    const persisted = await leerJSON(clave);
+    const { updatedAt, ...preferences } = persisted;
+    expect(preferences).toEqual({ ...guardado, ...cambio });
+    if (clave === CLAVES.ajustes) expect(Number.isFinite(updatedAt)).toBe(true);
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import { getCountryIso2, getNationalityIso2, getFlagImageUrl } from '../../src/utils/countryFlags';
+import { getCountryIso2, getNationalityIso2, getFlagImageUrl } from '../../src/core/utils/countryFlags';
 
 describe('getCountryIso2', () => {
   test('covers F1 host countries as Jolpica and OpenF1 name them', () => {

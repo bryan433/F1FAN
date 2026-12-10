@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react-native';
-import DriverPhoto, { driverInitials } from '../../src/components/DriverPhoto';
+import DriverPhoto, { driverInitials } from '../../src/core/components/DriverPhoto';
 
 const URL = 'https://media.example.test/ana.png';
 const hidden = { includeHiddenElements: true };

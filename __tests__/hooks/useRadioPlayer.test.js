@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { Audio } from 'expo-av';
-import useRadioPlayer, { PROGRESS_INTERVAL_MS, REDUCED_PROGRESS_INTERVAL_MS } from '../../src/hooks/useRadioPlayer';
+import useRadioPlayer, { PROGRESS_INTERVAL_MS, REDUCED_PROGRESS_INTERVAL_MS } from '../../src/core/hooks/useRadioPlayer';
 
 jest.mock('expo-av', () => ({
   __esModule: true,
@@ -41,7 +41,7 @@ describe('ensureAudioMode', () => {
     let ensureAudioMode;
     let isolatedAudio;
     jest.isolateModules(() => {
-      ({ ensureAudioMode } = require('../../src/hooks/useRadioPlayer'));
+      ({ ensureAudioMode } = require('../../src/core/hooks/useRadioPlayer'));
       ({ Audio: isolatedAudio } = require('expo-av'));
     });
 
@@ -56,7 +56,7 @@ describe('ensureAudioMode', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     let ensureAudioMode;
     jest.isolateModules(() => {
-      ({ ensureAudioMode } = require('../../src/hooks/useRadioPlayer'));
+      ({ ensureAudioMode } = require('../../src/core/hooks/useRadioPlayer'));
       require('expo-av').Audio.setAudioModeAsync.mockRejectedValueOnce(new Error('Audio session unavailable'));
     });
 

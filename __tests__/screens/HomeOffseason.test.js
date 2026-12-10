@@ -1,29 +1,29 @@
 import React from 'react';
 import { Animated, Linking, ScrollView } from 'react-native';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react-native';
-import HomeScreen from '../../src/screens/HomeScreen';
-import F1DataService from '../../src/services/F1DataService';
-import { getLatestNews } from '../../src/services/NewsService';
-import { getOffseasonSummary, resolveOffseasonYear } from '../../src/services/HomeOffseasonService';
-import { getTrackOutlineForRace } from '../../src/services/TrackOutlineService';
-import { adaptSeasonCalendar, unavailableNextRace } from '../../src/services/JolpicaCalendarAdapter';
+import HomeScreen from '../../src/features/home/screens/HomeScreen';
+import F1DataService from '../../src/core/services/F1DataService';
+import { getLatestNews } from '../../src/core/services/NewsService';
+import { getOffseasonSummary, resolveOffseasonYear } from '../../src/core/services/HomeOffseasonService';
+import { getTrackOutlineForRace } from '../../src/core/services/TrackOutlineService';
+import { adaptSeasonCalendar, unavailableNextRace } from '../../src/core/services/JolpicaCalendarAdapter';
 import { calendarRace } from '../fixtures/calendar';
 
-jest.mock('../../src/services/F1DataService', () => ({
+jest.mock('../../src/core/services/F1DataService', () => ({
   getNextRace: jest.fn(),
   getCalendarSnapshot: jest.fn(),
   subscribeConnectionChange: jest.fn(),
   isOfflineMode: false,
 }));
-jest.mock('../../src/services/NewsService', () => ({
+jest.mock('../../src/core/services/NewsService', () => ({
   getLatestNews: jest.fn(),
   NEWS_SOURCE_LABEL: 'Motorsport.com',
 }));
-jest.mock('../../src/services/HomeOffseasonService', () => ({
+jest.mock('../../src/core/services/HomeOffseasonService', () => ({
   getOffseasonSummary: jest.fn(),
   resolveOffseasonYear: jest.fn(),
 }));
-jest.mock('../../src/services/TrackOutlineService', () => ({
+jest.mock('../../src/core/services/TrackOutlineService', () => ({
   getTrackOutlineForRace: jest.fn(),
 }));
 

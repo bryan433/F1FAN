@@ -1,12 +1,14 @@
 import React from 'react';
 import { Animated, ScrollView } from 'react-native';
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
-import HomeScreen from '../../src/screens/HomeScreen';
-import F1DataService from '../../src/services/F1DataService';
-import { adaptSeasonCalendar, unavailableNextRace } from '../../src/services/JolpicaCalendarAdapter';
+import HomeScreen from '../../src/features/home/screens/HomeScreen';
+import F1DataService from '../../src/core/services/F1DataService';
+import { adaptSeasonCalendar, unavailableNextRace } from '../../src/core/services/JolpicaCalendarAdapter';
 import { calendarRace } from '../fixtures/calendar';
 
-jest.mock('../../src/services/F1DataService', () => ({
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+
+jest.mock('../../src/core/services/F1DataService', () => ({
   getNextRace: jest.fn(),
   subscribeConnectionChange: jest.fn(),
   isOfflineMode: false,
@@ -14,19 +16,19 @@ jest.mock('../../src/services/F1DataService', () => ({
 // Inicio also loads headlines and the off-season summary after the next race. This suite covers
 // the race and calendar states, so those services stay pending here (HomeOffseason.test.js
 // covers them).
-jest.mock('../../src/services/NewsService', () => ({
+jest.mock('../../src/core/services/NewsService', () => ({
   getLatestNews: jest.fn(),
   NEWS_SOURCE_LABEL: 'Motorsport.com',
 }));
-jest.mock('../../src/services/HomeOffseasonService', () => ({
+jest.mock('../../src/core/services/HomeOffseasonService', () => ({
   getOffseasonSummary: jest.fn(),
   resolveOffseasonYear: jest.fn(),
 }));
-jest.mock('../../src/services/TrackOutlineService', () => ({
+jest.mock('../../src/core/services/TrackOutlineService', () => ({
   getTrackOutlineForRace: jest.fn(),
 }));
-const { getLatestNews } = require('../../src/services/NewsService');
-const { getOffseasonSummary, resolveOffseasonYear } = require('../../src/services/HomeOffseasonService');
+const { getLatestNews } = require('../../src/core/services/NewsService');
+const { getOffseasonSummary, resolveOffseasonYear } = require('../../src/core/services/HomeOffseasonService');
 
 const now = Date.parse('2026-11-01T12:00:00Z');
 const unsubscribe = jest.fn();
@@ -167,9 +169,9 @@ test('utiliza las rutas registradas para calendario, detalle, recursos y accesos
   expect(navigation.navigate).toHaveBeenLastCalledWith('Más');
   fireEvent.press(screen.getByText('Comparador'));
   expect(navigation.navigate).toHaveBeenLastCalledWith('Comparador');
-  fireEvent.press(screen.getByText('Ver Circuito en RA'));
-  expect(navigation.navigate).toHaveBeenLastCalledWith('RealidadAumentada');
-  fireEvent.press(screen.getByText('DM'));
+  fireEvent.press(screen.getByText('Explorar trazado OpenF1'));
+  expect(navigation.navigate).toHaveBeenLastCalledWith('BuscarCarrera');
+  fireEvent.press(screen.getByLabelText('Abrir perfil de usuario'));
   expect(navigation.navigate).toHaveBeenLastCalledWith('Perfil');
 });
 

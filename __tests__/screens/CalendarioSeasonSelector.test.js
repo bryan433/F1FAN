@@ -2,18 +2,18 @@ import React from 'react';
 import { Animated } from 'react-native';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import CalendarioScreen from '../../src/screens/CalendarioScreen';
+import CalendarioScreen from '../../src/features/races/screens/CalendarioScreen';
 import AppNavigator from '../../src/navigation/AppNavigator';
-import F1DataService from '../../src/services/F1DataService';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import F1DataService from '../../src/core/services/F1DataService';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 import { calendarRace } from '../fixtures/calendar';
 import { raceResponse, okResponse } from '../fixtures/jolpica';
 
 // Photos, headlines and circuit outlines are secondary requests with their own suites. They are
 // stubbed so the HTTP counts below keep measuring calendar and standings traffic only.
-jest.mock('../../src/services/NewsService', () => require('../fixtures/secondaryServices').newsServiceMock());
-jest.mock('../../src/services/DriverHeadshotService', () => require('../fixtures/secondaryServices').headshotServiceMock());
-jest.mock('../../src/services/TrackOutlineService', () => require('../fixtures/secondaryServices').trackOutlineServiceMock());
+jest.mock('../../src/core/services/NewsService', () => require('../fixtures/secondaryServices').newsServiceMock());
+jest.mock('../../src/core/services/DriverHeadshotService', () => require('../fixtures/secondaryServices').headshotServiceMock());
+jest.mock('../../src/core/services/TrackOutlineService', () => require('../fixtures/secondaryServices').trackOutlineServiceMock());
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons', () => {

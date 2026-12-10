@@ -1,16 +1,16 @@
 import React from 'react';
 import { Text } from 'react-native';
 import { render, screen, act, waitFor } from '@testing-library/react-native';
-import useDriverHeadshots, { resetDriverHeadshotsMemo } from '../../src/hooks/useDriverHeadshots';
+import useDriverHeadshots, { resetDriverHeadshotsMemo } from '../../src/core/hooks/useDriverHeadshots';
 import {
   buildHeadshotMaps, findHeadshot, getDriverHeadshots, getFallbackDriverMedia,
-} from '../../src/services/DriverHeadshotService';
+} from '../../src/core/services/DriverHeadshotService';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 // OpenF1 answers are fakes; the maps and the name matching are the real ones.
-jest.mock('../../src/services/DriverHeadshotService', () => ({
+jest.mock('../../src/core/services/DriverHeadshotService', () => ({
   __esModule: true,
-  ...jest.requireActual('../../src/services/DriverHeadshotService'),
+  ...jest.requireActual('../../src/core/services/DriverHeadshotService'),
   getDriverHeadshots: jest.fn(),
   getFallbackDriverMedia: jest.fn(),
 }));

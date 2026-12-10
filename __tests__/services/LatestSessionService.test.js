@@ -1,14 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import OpenF1Client from '../../src/services/OpenF1Client';
-import { getTrackOutline } from '../../src/services/OpenF1TrackService';
-import { getDriverHeadshots, buildHeadshotMaps } from '../../src/services/DriverHeadshotService';
+import OpenF1Client from '../../src/core/services/OpenF1Client';
+import { getTrackOutline } from '../../src/core/services/OpenF1TrackService';
+import { getDriverHeadshots, buildHeadshotMaps } from '../../src/core/services/DriverHeadshotService';
 import {
   getLatestSessionSnapshot, getFastestLapTelemetry, getSessionTrackOutline, formatGap, pickFastestLap,
   describeTrackStatus, formatLapTime, downsampleSpeeds, raceControlChip, PROVISIONAL_TTL_MS,
-} from '../../src/services/LatestSessionService';
+} from '../../src/core/services/LatestSessionService';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
-jest.mock('../../src/services/OpenF1Client', () => ({
+jest.mock('../../src/core/services/OpenF1Client', () => ({
   __esModule: true,
   SESSION_TIMEOUT_MS: 30000,
   default: {
@@ -23,14 +23,14 @@ jest.mock('../../src/services/OpenF1Client', () => ({
     getCarData: jest.fn(),
   },
 }));
-jest.mock('../../src/services/OpenF1TrackService', () => ({
+jest.mock('../../src/core/services/OpenF1TrackService', () => ({
   __esModule: true,
-  ...jest.requireActual('../../src/services/OpenF1TrackService'),
+  ...jest.requireActual('../../src/core/services/OpenF1TrackService'),
   getTrackOutline: jest.fn(),
 }));
-jest.mock('../../src/services/DriverHeadshotService', () => ({
+jest.mock('../../src/core/services/DriverHeadshotService', () => ({
   __esModule: true,
-  ...jest.requireActual('../../src/services/DriverHeadshotService'),
+  ...jest.requireActual('../../src/core/services/DriverHeadshotService'),
   getDriverHeadshots: jest.fn(),
 }));
 

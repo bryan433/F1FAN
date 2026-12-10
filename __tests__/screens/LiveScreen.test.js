@@ -2,10 +2,10 @@ import React from 'react';
 import { Alert, Linking, ScrollView, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { Audio } from 'expo-av';
-import LiveScreen from '../../src/screens/LiveScreen';
+import LiveScreen from '../../src/features/telemetry/screens/LiveScreen';
 import {
   getLatestSessionSnapshot, getFastestLapTelemetry, getSessionTrackOutline,
-} from '../../src/services/LatestSessionService';
+} from '../../src/core/services/LatestSessionService';
 import { problemasDeControles, objetivosPequenos, textosPequenos } from '../integridad-usabilidad/helpers/arbolAccesible';
 
 // In-app radio playback: expo-av is replaced per suite (the repo mocks native modules per suite).
@@ -18,9 +18,9 @@ jest.mock('expo-av', () => ({
 }));
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 // Only the network-backed functions are replaced; formatting and status helpers stay real.
-jest.mock('../../src/services/LatestSessionService', () => ({
+jest.mock('../../src/core/services/LatestSessionService', () => ({
   __esModule: true,
-  ...jest.requireActual('../../src/services/LatestSessionService'),
+  ...jest.requireActual('../../src/core/services/LatestSessionService'),
   getLatestSessionSnapshot: jest.fn(),
   getFastestLapTelemetry: jest.fn(),
   getSessionTrackOutline: jest.fn(),
@@ -28,8 +28,10 @@ jest.mock('../../src/services/LatestSessionService', () => ({
 
 const NOW = Date.parse('2026-12-10T15:00:00Z');
 const NOTICE = 'Datos de la última sesión disponible en OpenF1: Carrera · Abu Dhabi Grand Prix 2026, 6 dic. No es una transmisión en vivo.';
-const FALLBACK = 'No se pudo cargar la última sesión de OpenF1. Mostrando datos de demostración.';
+const FALLBACK = 'No se pudo cargar la última sesión de OpenF1.';
+// The demo mode was removed; these guard against it coming back.
 const DEMO_NOTICE = /^DATOS DE DEMOSTRACIÓN: tiempos, posiciones, telemetría y radio simulados/;
+const DEMO_DATA = /Russell|RUSSELL|Verstappen|VERSTAPPEN|Norris|NORRIS|Marina Bay|MARINA BAY/;
 // The Header avatar is a known pre-existing defect tracked by the QA suite (Accesibilidad.test.js).
 const notHeaderAvatar = problem => !problem.includes('texto="DM"');
 
@@ -500,23 +502,42 @@ describe('LiveScreen in-app team radio player', () => {
 });
 
 describe('LiveScreen when the latest session is unavailable', () => {
-  test.each(['sin-conexion', 'error'])('motivo %s: shows the fallback card above the unchanged demo', async motivo => {
+  test.each([
+    ['sin-conexion', 'No se pudo consultar OpenF1. Revisa la conexión e inténtalo más tarde.'],
+    ['error', 'OpenF1 no tiene resultados de sesión disponibles en este momento.'],
+  ])('motivo %s: shows the honest fallback card and no demo data', async (motivo, detail) => {
     const nav = await openLive({ disponible: false, motivo });
 
+    expect(screen.getByTestId('live-fallback-card')).toBeTruthy();
     expect(screen.getByText(FALLBACK)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
-    expect(screen.getByText(DEMO_NOTICE)).toBeTruthy();
-    expect(screen.getByText('DEMOSTRACIÓN • MARINA BAY')).toBeTruthy();
-    expect(screen.getByText('PISTA VERDE • CONDICIONES ÓPTIMAS')).toBeTruthy();
-    expect(screen.getByText('TIMING')).toBeTruthy();
-    expect(screen.getByText('NOR')).toBeTruthy();
+    expect(screen.getByText('OPENF1 • ÚLTIMA SESIÓN DISPONIBLE')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Tiempos', selected: true })).toBeTruthy();
+    expect(screen.getByText(detail)).toBeTruthy();
     expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(screen.queryByTestId('live-track-status')).toBeNull();
 
-    // The demo keeps its behavior: simulated Safety Car and driver rows that open the profile.
-    fireEvent.press(screen.getByText('Simular SC'));
-    expect(screen.getByText('SAFETY CAR DESPLEGADO • L12/25')).toBeTruthy();
-    fireEvent.press(screen.getByText('NOR'));
-    expect(nav.navigate).toHaveBeenCalledWith('PerfilPiloto', expect.objectContaining({ driverId: expect.anything() }));
+    // Nothing simulated: no demo notice, no fake track status or Safety Car toggle, no fixed drivers.
+    expect(screen.queryByText(DEMO_NOTICE)).toBeNull();
+    expect(screen.queryByText('DEMOSTRACIÓN • MARINA BAY')).toBeNull();
+    expect(screen.queryByText('PISTA VERDE • CONDICIONES ÓPTIMAS')).toBeNull();
+    expect(screen.queryByText('Simular SC')).toBeNull();
+    expect(screen.queryByText('NOR')).toBeNull();
+    expect(screen.queryByText(DEMO_DATA)).toBeNull();
+
+    // The other tabs say what is missing instead of inventing data.
+    fireEvent.press(screen.getByRole('tab', { name: 'Telemetría' }));
+    expect(screen.getByText(/^Telemetría no disponible/)).toBeTruthy();
+    fireEvent.press(screen.getByRole('tab', { name: 'Radio' }));
+    expect(screen.getByText(/^Radio de equipo no disponible/)).toBeTruthy();
+    fireEvent.press(screen.getByRole('tab', { name: 'Mapa' }));
+    expect(screen.getByText(/^Trazado no disponible/)).toBeTruthy();
+    expect(screen.queryByText(DEMO_DATA)).toBeNull();
+    expect(nav.navigate).not.toHaveBeenCalled();
+
+    expect(problemasDeControles(screen.UNSAFE_root).filter(notHeaderAvatar)).toEqual([]);
+    expect(objetivosPequenos(screen.UNSAFE_root).filter(notHeaderAvatar)).toEqual([]);
+    expect(textosPequenos(screen.UNSAFE_root)).toEqual([]);
   });
 
   test('"Reintentar" asks OpenF1 again and shows the real session when it answers', async () => {
@@ -536,13 +557,15 @@ describe('LiveScreen when the latest session is unavailable', () => {
     expect(screen.queryByText(DEMO_NOTICE)).toBeNull();
   });
 
-  test('"Reintentar" that fails again keeps the fallback and the demo', async () => {
+  test('"Reintentar" that fails again keeps the fallback card, still without demo data', async () => {
     await openLive({ disponible: false, motivo: 'error' });
     getLatestSessionSnapshot.mockResolvedValueOnce({ disponible: false, motivo: 'error' });
 
     fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
     await waitFor(() => expect(screen.getByText(FALLBACK)).toBeTruthy());
-    expect(screen.getByText(DEMO_NOTICE)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
+    expect(screen.queryByText(DEMO_NOTICE)).toBeNull();
+    expect(screen.queryByText(DEMO_DATA)).toBeNull();
     expect(getLatestSessionSnapshot).toHaveBeenCalledTimes(2);
   });
 });

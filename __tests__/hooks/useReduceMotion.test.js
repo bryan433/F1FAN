@@ -1,7 +1,7 @@
 import React from 'react';
 import { AccessibilityInfo, Text } from 'react-native';
 import { render, screen, act } from '@testing-library/react-native';
-import useReduceMotion from '../../src/hooks/useReduceMotion';
+import useReduceMotion from '../../src/core/hooks/useReduceMotion';
 
 function Muestra({ id }) {
   const reducir = useReduceMotion();

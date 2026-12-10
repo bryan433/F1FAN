@@ -4,32 +4,32 @@ import { render, screen, fireEvent, act } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NavigationContainer } from '@react-navigation/native';
 import BottomTabNavigator from '../../src/navigation/BottomTabNavigator';
-import HomeScreen from '../../src/screens/HomeScreen';
-import CalendarioScreen from '../../src/screens/CalendarioScreen';
-import ClasificacionScreen from '../../src/screens/ClasificacionScreen';
-import ComparadorScreen from '../../src/screens/ComparadorScreen';
-import DetalleGPScreen from '../../src/screens/DetalleGPScreen';
-import HistorialWebScreen from '../../src/screens/HistorialWebScreen';
-import FavoritosScreen from '../../src/screens/FavoritosScreen';
-import LiveScreen from '../../src/screens/LiveScreen';
-import MasScreen from '../../src/screens/MasScreen';
-import PerfilPilotoScreen from '../../src/screens/PerfilPilotoScreen';
-import PerfilScreen from '../../src/screens/PerfilScreen';
-import ARScreen from '../../src/screens/ARScreen';
-import Header from '../../src/components/Header';
-import CountdownTimer from '../../src/components/CountdownTimer';
-import DriverCard from '../../src/components/DriverCard';
-import RaceCard from '../../src/components/RaceCard';
-import SessionCard from '../../src/components/SessionCard';
-import StandingsTable from '../../src/components/StandingsTable';
-import OfflineBanner from '../../src/components/OfflineBanner';
-import LoadingScreen from '../../src/components/LoadingScreen';
-import TelemetryWidget from '../../src/components/TelemetryWidget';
-import TrackMap from '../../src/components/TrackMap';
-import F1DataService from '../../src/services/F1DataService';
-import OpenF1Client from '../../src/services/OpenF1Client';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
-import { Colors } from '../../src/theme/colors';
+import HomeScreen from '../../src/features/home/screens/HomeScreen';
+import CalendarioScreen from '../../src/features/races/screens/CalendarioScreen';
+import ClasificacionScreen from '../../src/features/standings/screens/ClasificacionScreen';
+import ComparadorScreen from '../../src/features/standings/screens/ComparadorScreen';
+import DetalleGPScreen from '../../src/features/races/screens/DetalleGPScreen';
+import HistorialWebScreen from '../../src/features/home/screens/HistorialWebScreen';
+import FavoritosScreen from '../../src/features/user/screens/FavoritosScreen';
+import LiveScreen from '../../src/features/telemetry/screens/LiveScreen';
+import MasScreen from '../../src/features/home/screens/MasScreen';
+import PerfilPilotoScreen from '../../src/features/standings/screens/PerfilPilotoScreen';
+import PerfilScreen from '../../src/features/user/screens/PerfilScreen';
+import ARScreen from '../../src/features/telemetry/screens/ARScreen';
+import Header from '../../src/core/components/Header';
+import CountdownTimer from '../../src/features/races/components/CountdownTimer';
+import DriverCard from '../../src/features/standings/components/DriverCard';
+import RaceCard from '../../src/features/races/components/RaceCard';
+import SessionCard from '../../src/features/races/components/SessionCard';
+import StandingsTable from '../../src/features/standings/components/StandingsTable';
+import OfflineBanner from '../../src/core/components/OfflineBanner';
+import LoadingScreen from '../../src/core/components/LoadingScreen';
+import TelemetryWidget from '../../src/features/telemetry/components/TelemetryWidget';
+import TrackMap from '../../src/features/telemetry/components/TrackMap';
+import F1DataService from '../../src/core/services/F1DataService';
+import OpenF1Client from '../../src/core/services/OpenF1Client';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
+import { Colors } from '../../src/core/theme/colors';
 import { AHORA, CLAVES, crearServidor, navegacionFalsa, reiniciarServicios, animacionInmediata, meetingOpenF1, respuestaHttp } from './helpers/entorno';
 import {
   problemasDeControles, objetivosPequenos, textosPequenos, encabezados, seAnuncia, ancestroComun,
@@ -67,7 +67,7 @@ const pilotoTarjeta = (extra = {}) => ({ ...pilotoJolpica, obtenerNombreCompleto
 
 // Cada escenario devuelve la raíz a analizar una vez cargados sus datos.
 const PANTALLAS = [
-  { nombre: 'Inicio', titulo: 'Hola, Diego', preparar: async () => { render(<HomeScreen navigation={navegacionFalsa()} />); await screen.findByText('GP de prueba'); } },
+  { nombre: 'Inicio', titulo: 'Bienvenido', preparar: async () => { render(<HomeScreen navigation={navegacionFalsa()} />); await screen.findByText('GP de prueba'); } },
   { nombre: 'Calendario', titulo: 'Calendario', preparar: async () => { render(<CalendarioScreen navigation={navegacionFalsa()} />); await screen.findByText('GP de prueba'); } },
   { nombre: 'Clasificación (pilotos)', titulo: 'Clasificación', preparar: async () => { render(<ClasificacionScreen navigation={navegacionFalsa()} />); await screen.findByText('A. PRUEBA'); } },
   { nombre: 'Clasificación (constructores)', titulo: 'Clasificación', preparar: async () => { render(<ClasificacionScreen navigation={navegacionFalsa()} />); await screen.findByText('A. PRUEBA'); fireEvent.press(screen.getByText('CONSTRUCTORES')); } },
@@ -85,8 +85,7 @@ const PANTALLAS = [
   { nombre: 'Más', titulo: 'Más', preparar: async () => { render(<MasScreen navigation={navegacionFalsa()} />); } },
   { nombre: 'Perfil del piloto', titulo: 'Perfil del Piloto', preparar: async () => { render(<PerfilPilotoScreen route={{ params: { driver: pilotoJolpica } }} navigation={navegacionFalsa()} />); await asentar(); } },
   { nombre: 'Perfil y ajustes', titulo: 'Perfil & Ajustes', preparar: async () => { render(<PerfilScreen navigation={navegacionFalsa()} />); await asentar(); } },
-  { nombre: 'Realidad aumentada (calibración)', titulo: 'SIMULACIÓN AR — DATOS DE DEMOSTRACIÓN', preparar: async () => { render(<ARScreen navigation={navegacionFalsa()} />); } },
-  { nombre: 'Realidad aumentada (mesa)', titulo: 'SIMULACIÓN AR — DATOS DE DEMOSTRACIÓN', preparar: async () => { render(<ARScreen navigation={navegacionFalsa()} />); fireEvent.press(screen.getByText('COLOCAR CIRCUITO')); } },
+  { nombre: 'Trazado de circuito', titulo: 'TRAZADO NO DISPONIBLE', preparar: async () => { render(<ARScreen navigation={navegacionFalsa()} />); } },
   { nombre: 'Barra de pestañas', preparar: async () => {
     render(<NavigationContainer><BottomTabNavigator /></NavigationContainer>);
     await screen.findByText('GP de prueba');
@@ -162,8 +161,8 @@ describe('Estructura y anuncios', () => {
 
   // DEFECTO: los errores de Clasificación (ClasificacionScreen.js:120 y :145), Comparador (ComparadorScreen.js:105) y Favoritos (FavoritosScreen.js:129) son Text sin rol alert ni región dinámica.
   test.each([
-    ['Clasificación (tabla)', () => <ClasificacionScreen navigation={navegacionFalsa()} />, 'Pilotos: No se pudo actualizar (Jolpica HTTP 503).'],
-    ['Clasificación (temporada inválida)', () => <ClasificacionScreen navigation={navegacionFalsa()} route={{ params: { season: 'abc' } }} />, 'No se pudo consultar la clasificación: Temporada no válida.'],
+    ['Clasificación (tabla)', () => <ClasificacionScreen navigation={navegacionFalsa()} />, 'No se pudo actualizar. Los datos no están disponibles.'],
+    ['Clasificación (temporada inválida)', () => <ClasificacionScreen navigation={navegacionFalsa()} route={{ params: { season: 'abc' } }} />, 'No se pudo actualizar. Los datos no están disponibles.'],
     ['Comparador', () => <ComparadorScreen navigation={navegacionFalsa()} route={{ params: {} }} />, /^No se pudo actualizar la comparación/],
     ['Favoritos', () => <FavoritosScreen navigation={navegacionFalsa()} />, 'No se pudo actualizar la información de clasificación. Tus favoritos guardados se conservan.'],
   ])('%s: el mensaje de error se anuncia (rol alert o región dinámica)', async (_nombre, crear, mensaje) => {

@@ -1,12 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import OpenF1Client from '../../src/services/OpenF1Client';
+import OpenF1Client from '../../src/core/services/OpenF1Client';
 import {
   getDriverHeadshots, findHeadshot, findDriverMedia, buildHeadshotMaps, HEADSHOTS_TTL_MS,
   firstNamesAgree, pickFallbackMedia, getFallbackDriverMedia, resetFallbackBudget, MAX_FALLBACK_REQUESTS,
-} from '../../src/services/DriverHeadshotService';
+} from '../../src/core/services/DriverHeadshotService';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
-jest.mock('../../src/services/OpenF1Client', () => ({ __esModule: true, SLOW_TIMEOUT_MS: 12000, default: { getDrivers: jest.fn() } }));
+jest.mock('../../src/core/services/OpenF1Client', () => ({ __esModule: true, SLOW_TIMEOUT_MS: 12000, default: { getDrivers: jest.fn() } }));
 
 const NOW = Date.parse('2026-12-10T12:00:00Z');
 const photo = name => `https://media.formula1.com/d_driver_fallback_image.png/content/dam/fom-website/drivers/${name}.png`;

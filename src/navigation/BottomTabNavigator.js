@@ -1,17 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { BottomTabBar, createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Colors } from '../theme/colors';
-import { Type } from '../theme/typography';
+import { Colors } from '../core/theme/colors';
+import { Type } from '../core/theme/typography';
 import { Ionicons } from '@expo/vector-icons';
-import { SPRINGS, USE_NATIVE_DRIVER } from '../utils/motion';
-import useReduceMotion from '../hooks/useReduceMotion';
+import { SPRINGS, USE_NATIVE_DRIVER } from '../core/utils/motion';
+import useReduceMotion from '../core/hooks/useReduceMotion';
 
-import HomeScreen from '../screens/HomeScreen';
-import LiveScreen from '../screens/LiveScreen';
-import ClasificacionScreen from '../screens/ClasificacionScreen';
-import CalendarioScreen from '../screens/CalendarioScreen';
-import MasScreen from '../screens/MasScreen';
+import HomeScreen from '../features/home/screens/HomeScreen';
+import LiveScreen from '../features/telemetry/screens/LiveScreen';
+import ClasificacionScreen from '../features/standings/screens/ClasificacionScreen';
+import CalendarioScreen from '../features/races/screens/CalendarioScreen';
+import MasScreen from '../features/home/screens/MasScreen';
 
 const Tab = createBottomTabNavigator();
 
@@ -78,12 +78,12 @@ export default function BottomTabNavigator() {
         },
         tabBarActiveTintColor: Colors.primaryRed,
         tabBarInactiveTintColor: Colors.textMuted,
-        // Design: Archivo 700 uppercase with slight tracking. The size stays at the current 10pt:
-        // at 12pt the uppercase "CALENDARIO" (~81pt wide) would be truncated in a ~75–78pt tab.
+        // Design: Archivo 700 uppercase. Size is 12pt, the minimum readable size required by the
+        // accessibility suite; tracking is kept tight so the uppercase "CALENDARIO" fits a narrow tab.
         tabBarLabelStyle: {
           ...Type.tabLabel,
-          fontSize: 10,
-          letterSpacing: 0.4,
+          fontSize: 12,
+          letterSpacing: 0.2,
           marginTop: 2,
         },
         tabBarIcon: ({ focused, color, size }) => {

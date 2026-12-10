@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
-import SegmentedControl from '../../src/components/SegmentedControl';
+import SegmentedControl from '../../src/core/components/SegmentedControl';
 
 const OPCIONES = [2023, 2024, 2025, 2026].map(anio => ({ value: anio, label: String(anio), accessibilityLabel: `Temporada ${anio}` }));
 // Contenedor de 404 pt con 2 pt de relleno: cuatro segmentos de 100 pt.

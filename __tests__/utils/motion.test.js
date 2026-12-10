@@ -1,4 +1,4 @@
-import { DECELERATION_RATE, SPRINGS, project, rubberband, shouldDismissSheet, springConfig } from '../../src/utils/motion';
+import { DECELERATION_RATE, SPRINGS, project, rubberband, shouldDismissSheet, springConfig } from '../../src/core/utils/motion';
 
 const razonDeAmortiguamiento = ({ stiffness, damping, mass }) => damping / (2 * Math.sqrt(stiffness * mass));
 

@@ -4,10 +4,12 @@ import {
   screen,
   fireEvent,
 } from '@testing-library/react-native';
-import DetalleGPScreen from '../../src/screens/DetalleGPScreen';
-import { getTrackOutlineForRace } from '../../src/services/TrackOutlineService';
-import { adaptSeasonCalendar } from '../../src/services/JolpicaCalendarAdapter';
+import DetalleGPScreen from '../../src/features/races/screens/DetalleGPScreen';
+import { getTrackOutlineForRace } from '../../src/core/services/TrackOutlineService';
+import { adaptSeasonCalendar } from '../../src/core/services/JolpicaCalendarAdapter';
 import { calendarRace } from '../fixtures/calendar';
+
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 
 jest.mock('@expo/vector-icons', () => {
   const React = require('react');
@@ -20,18 +22,14 @@ jest.mock('@expo/vector-icons', () => {
   };
 });
 
-jest.mock('../../src/components/TrackMap', () => ({
+jest.mock('../../src/features/telemetry/components/TrackMap', () => ({
   __esModule: true,
   default: () => null,
 }));
 
-jest.mock('../../src/data/mockData', () => ({
-  CURRENT_MEETING: null,
-}));
-
 // DetalleGP requests the circuit outline when it opens; it stays pending here (the outline
 // service reads AsyncStorage and OpenF1, covered by its own suite).
-jest.mock('../../src/services/TrackOutlineService', () => ({
+jest.mock('../../src/core/services/TrackOutlineService', () => ({
   getTrackOutlineForRace: jest.fn(() => new Promise(() => {})),
 }));
 
@@ -158,7 +156,7 @@ describe('DetalleGPScreen: calendario de Jolpica', () => {
     gp.sesiones[0].estado = 'Finalizado';
     openDetail(gp);
     expect(screen.getByText('Mapa y telemetría no disponibles para este GP.')).toBeTruthy();
-    expect(screen.getByText('Información no disponible en el calendario de Jolpica.')).toBeTruthy();
+    expect(screen.getByText('Las observaciones de OpenF1 se muestran al consultar una carrera finalizada.')).toBeTruthy();
     expect(screen.getAllByText('Información no disponible')).toHaveLength(4);
     expect(screen.queryByText(/29°C|38°C|76%|EN VIVO|V12|VUELTA 12/)).toBeNull();
 
@@ -187,11 +185,10 @@ describe('DetalleGPScreen: calendario de Jolpica', () => {
     expect(screen.queryByText(/^VUELTA /)).toBeNull();
   });
 
-  test('el acceso a RA identifica que es una demostración ajena al GP', () => {
+  test('el acceso permite buscar geometría real de OpenF1', () => {
     const navigation = openDetail(realModel());
-    expect(screen.getByText('La demostración no representa el circuito ni la telemetría de este GP.')).toBeTruthy();
-    fireEvent.press(screen.getByText('VER DEMOSTRACIÓN EN REALIDAD AUMENTADA'));
-    expect(navigation.navigate).toHaveBeenCalledWith('RealidadAumentada');
+    fireEvent.press(screen.getByText('EXPLORAR TRAZADO REAL EN OPENF1'));
+    expect(navigation.navigate).toHaveBeenCalledWith('BuscarCarrera');
   });
 
   test('conserva el aviso de caché que acompaña al GP seleccionado', () => {

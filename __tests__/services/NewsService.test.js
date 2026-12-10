@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   getLatestNews, normalizeNewsApiUrl, resolveNewsApiUrl, NEWS_FEED_URL, NEWS_DEFAULT_LIMIT,
-} from '../../src/services/NewsService';
+} from '../../src/core/services/NewsService';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 

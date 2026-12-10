@@ -1,4 +1,4 @@
-import { Sesion } from '../../src/models/Sesion';
+import { Sesion } from '../../src/core/models/Sesion';
 
 test.each(['2000-01-01T12:00:00Z', '2099-01-01T12:00:00Z'])('la fecha %s no convierte por sí sola una sesión en vivo o finalizada', fechaHoraUTC => {
   const session = new Sesion({ idSesion: 'sesion_a', tipo: 'Practice 1', fechaHoraUTC });

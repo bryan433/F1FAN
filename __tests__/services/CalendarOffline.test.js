@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
-import F1DataService from '../../src/services/F1DataService';
-import { getSeasonCalendar, getSeasonCalendarSnapshot, getCachedSeasonCalendar } from '../../src/services/JolpicaService';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
+import F1DataService from '../../src/core/services/F1DataService';
+import { getSeasonCalendar, getSeasonCalendarSnapshot, getCachedSeasonCalendar } from '../../src/core/services/JolpicaService';
 import { calendarRace } from '../fixtures/calendar';
 import { okResponse, raceResponse } from '../fixtures/jolpica';
 

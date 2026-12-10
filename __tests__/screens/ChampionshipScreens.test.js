@@ -2,17 +2,17 @@ import React from 'react';
 import { Alert, Animated } from 'react-native';
 import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import ClasificacionScreen from '../../src/screens/ClasificacionScreen';
-import ComparadorScreen from '../../src/screens/ComparadorScreen';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
-import F1DataService from '../../src/services/F1DataService';
+import ClasificacionScreen from '../../src/features/standings/screens/ClasificacionScreen';
+import ComparadorScreen from '../../src/features/standings/screens/ComparadorScreen';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
+import F1DataService from '../../src/core/services/F1DataService';
 import { driverStanding, secondDriverStanding, mockStandingsFetch } from '../fixtures/jolpicaStandings';
 
 // Photos, headlines and circuit outlines are secondary requests with their own suites. They are
 // stubbed so the HTTP counts below keep measuring calendar and standings traffic only.
-jest.mock('../../src/services/NewsService', () => require('../fixtures/secondaryServices').newsServiceMock());
-jest.mock('../../src/services/DriverHeadshotService', () => require('../fixtures/secondaryServices').headshotServiceMock());
-jest.mock('../../src/services/TrackOutlineService', () => require('../fixtures/secondaryServices').trackOutlineServiceMock());
+jest.mock('../../src/core/services/NewsService', () => require('../fixtures/secondaryServices').newsServiceMock());
+jest.mock('../../src/core/services/DriverHeadshotService', () => require('../fixtures/secondaryServices').headshotServiceMock());
+jest.mock('../../src/core/services/TrackOutlineService', () => require('../fixtures/secondaryServices').trackOutlineServiceMock());
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons', () => {
@@ -55,7 +55,7 @@ test('Clasificación carga datos reales del contrato, temporada, procedencia y r
   expect(screen.getByText('A. PRUEBA')).toBeTruthy();
   fireEvent.press(screen.getByText('Comparar'));
   expect(nav.navigate).toHaveBeenCalledWith('Comparador', { season: '2026' });
-  fireEvent.press(screen.getByText('DM'));
+  fireEvent.press(screen.getByLabelText('Abrir perfil de usuario'));
   expect(nav.navigate).toHaveBeenCalledWith('Perfil');
   expect(global.fetch).toHaveBeenCalledTimes(2);
 });

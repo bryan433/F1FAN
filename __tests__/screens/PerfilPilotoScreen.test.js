@@ -2,16 +2,17 @@ import React from 'react';
 import { Alert, Animated } from 'react-native';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import PerfilPilotoScreen from '../../src/screens/PerfilPilotoScreen';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
-import { buildHeadshotMaps, getDriverHeadshots, getFallbackDriverMedia } from '../../src/services/DriverHeadshotService';
-import { resetDriverHeadshotsMemo } from '../../src/hooks/useDriverHeadshots';
+import PerfilPilotoScreen from '../../src/features/standings/screens/PerfilPilotoScreen';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
+import F1DataService from '../../src/core/services/F1DataService';
+import { buildHeadshotMaps, getDriverHeadshots, getFallbackDriverMedia } from '../../src/core/services/DriverHeadshotService';
+import { resetDriverHeadshotsMemo } from '../../src/core/hooks/useDriverHeadshots';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 // OpenF1 photos come from a fake list; the name matching is the real one.
-jest.mock('../../src/services/DriverHeadshotService', () => ({
+jest.mock('../../src/core/services/DriverHeadshotService', () => ({
   __esModule: true,
-  ...jest.requireActual('../../src/services/DriverHeadshotService'),
+  ...jest.requireActual('../../src/core/services/DriverHeadshotService'),
   getDriverHeadshots: jest.fn(),
   getFallbackDriverMedia: jest.fn(),
 }));
@@ -47,10 +48,9 @@ test('RF-05 conserva la imagen recibida y no inventa podios, victorias ni histor
   open();
   await act(async () => {});
   expect(screen.getByLabelText('Foto de Ana Ensayo').props.source).toEqual({ uri: driver.urlFoto });
-  expect(screen.getByText('RENDIMIENTO EN EL CAMPEONATO 2026')).toBeTruthy();
+  expect(screen.getByText('CAMPEONATO 2026')).toBeTruthy();
   expect(screen.getAllByText('0')).toHaveLength(2);
-  expect(screen.getByText('No disponible')).toBeTruthy();
-  expect(screen.getByText('Historial reciente no disponible en esta clasificación.')).toBeTruthy();
+  expect(screen.getByText('El historial individual no está disponible en la fuente conectada.')).toBeTruthy();
   expect(screen.queryByText(/Singapur|2024|DATOS SIMULADOS/)).toBeNull();
 });
 
@@ -118,12 +118,11 @@ test('un fallo al persistir no marca éxito ni altera favoritos existentes', asy
   expect(await AsyncStorage.getItem(collectionKey)).toBe(before);
 });
 
-test('los datos del catálogo legado se identifican como demostración y conservan su pantalla', async () => {
+test('un piloto fuera de la clasificación actual se muestra como no disponible', async () => {
+  jest.spyOn(F1DataService, 'getDriverById').mockResolvedValue(null);
   render(<PerfilPilotoScreen route={{ params: { driverId: 63 } }} navigation={nav} />);
-  await act(async () => {});
-  expect(screen.getByText('PERFIL DE DEMOSTRACIÓN — ESTADÍSTICAS SIMULADAS')).toBeTruthy();
-  expect(screen.getByText('HISTORIAL DE DEMOSTRACIÓN — DATOS SIMULADOS')).toBeTruthy();
-  expect(screen.getByText('Singapur')).toBeTruthy();
+  expect(await screen.findByText('Piloto no disponible')).toBeTruthy();
+  expect(screen.queryByText('Singapur')).toBeNull();
 });
 
 test('a current OpenF1 photo of the same driver replaces the photo received', async () => {

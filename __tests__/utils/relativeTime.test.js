@@ -1,4 +1,4 @@
-import { formatRaceDay, formatRelativeTime } from '../../src/utils/relativeTime';
+import { formatRaceDay, formatRelativeTime } from '../../src/core/utils/relativeTime';
 
 const now = Date.parse('2026-12-10T15:00:00Z');
 const ago = ms => new Date(now - ms).toISOString();

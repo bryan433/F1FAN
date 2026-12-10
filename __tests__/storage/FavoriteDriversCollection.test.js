@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 
@@ -94,10 +94,10 @@ test('notifica solo cambios persistidos y permite cancelar la suscripción', asy
   } finally { unsubscribe(); }
 });
 
-test('migra varios formatos y une alias del mismo piloto cuando se guarda su identidad real', async () => {
+test('migra formatos y solo une aliases con identidad verificable', async () => {
   await AsyncStorage.setItem(legacyKey, JSON.stringify([1, 'VER', 'max_verstappen', '4', 4, 'desconocido']));
   await LocalStorageManager.guardarFavorito(33, max);
-  expect(await LocalStorageManager.obtenerFavoritos()).toEqual([33, 4, 'desconocido']);
+  expect(await LocalStorageManager.obtenerFavoritos()).toEqual([33, 1, 4, 'desconocido']);
   expect((await LocalStorageManager.obtenerDetalleFavoritos())[0].driverId).toBe('max_verstappen');
   expect(await LocalStorageManager.esFavorito('VER')).toBe(true);
 });

@@ -3,7 +3,7 @@
 // so those counts keep measuring the main traffic only. Each service has its own suite.
 //
 // Usage (inside a jest.mock factory, which may only reach modules through require):
-//   jest.mock('../../src/services/NewsService', () => require('../fixtures/secondaryServices').newsServiceMock());
+//   jest.mock('../../src/core/services/NewsService', () => require('../fixtures/secondaryServices').newsServiceMock());
 
 const pending = () => new Promise(() => {});
 

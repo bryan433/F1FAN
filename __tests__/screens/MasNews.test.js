@@ -1,14 +1,14 @@
 import React from 'react';
 import { Linking } from 'react-native';
 import { render, screen, fireEvent } from '@testing-library/react-native';
-import MasScreen from '../../src/screens/MasScreen';
-import { getLatestNews } from '../../src/services/NewsService';
+import MasScreen from '../../src/features/home/screens/MasScreen';
+import { getLatestNews } from '../../src/core/services/NewsService';
 
-jest.mock('../../src/services/NewsService', () => ({
+jest.mock('../../src/core/services/NewsService', () => ({
   getLatestNews: jest.fn(),
   NEWS_SOURCE_LABEL: 'Motorsport.com',
 }));
-jest.mock('../../src/services/AuthService', () => ({
+jest.mock('../../src/core/services/AuthService', () => ({
   __esModule: true,
   default: { getCurrentUser: jest.fn(() => Promise.resolve(null)) },
 }));

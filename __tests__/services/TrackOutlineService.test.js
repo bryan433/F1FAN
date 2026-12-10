@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   getTrackOutlineForRace, matchMeeting, candidateYears, circuitCacheKey,
-} from '../../src/services/TrackOutlineService';
+} from '../../src/core/services/TrackOutlineService';
 import { MEETINGS_2026, meetingOpenF1, sessionOpenF1, lapOpenF1, locationLoop } from '../fixtures/openf1';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));

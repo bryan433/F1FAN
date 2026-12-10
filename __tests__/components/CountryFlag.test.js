@@ -1,7 +1,7 @@
 import React from 'react';
 import { Text } from 'react-native';
 import { render, screen, fireEvent } from '@testing-library/react-native';
-import CountryFlag, { resolveFlagIso } from '../../src/components/CountryFlag';
+import CountryFlag, { resolveFlagIso } from '../../src/core/components/CountryFlag';
 
 const hidden = { includeHiddenElements: true };
 

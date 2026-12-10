@@ -1,4 +1,4 @@
-import { parseRssFeed, decodeEntities, parseFeedDate, safeHttpUrl } from '../../src/services/news/parseRssFeed';
+import { parseRssFeed, decodeEntities, parseFeedDate, safeHttpUrl } from '../../src/core/services/news/parseRssFeed';
 
 // Synthetic feed with the shape of the Motorsport.com RSS (values are test data, not real news).
 const rss = items => `<?xml version="1.0" encoding="UTF-8"?>

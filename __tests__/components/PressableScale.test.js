@@ -1,7 +1,7 @@
 import React from 'react';
 import { AccessibilityInfo, StyleSheet, Text } from 'react-native';
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
-import PressableScale, { PRESSED_OPACITY, PRESSED_SCALE } from '../../src/components/PressableScale';
+import PressableScale, { PRESSED_OPACITY, PRESSED_SCALE } from '../../src/core/components/PressableScale';
 
 const boton = () => screen.getByRole('button', { name: 'Guardar' });
 const estilo = () => StyleSheet.flatten(boton().props.style);

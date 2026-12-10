@@ -5,13 +5,13 @@ import { Alert, Animated } from 'react-native';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import AppNavigator from '../../src/navigation/AppNavigator';
-import DetalleGPScreen from '../../src/screens/DetalleGPScreen';
-import ComparadorScreen from '../../src/screens/ComparadorScreen';
-import ClasificacionScreen from '../../src/screens/ClasificacionScreen';
-import PerfilPilotoScreen from '../../src/screens/PerfilPilotoScreen';
-import F1DataService from '../../src/services/F1DataService';
-import OpenF1Client from '../../src/services/OpenF1Client';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import DetalleGPScreen from '../../src/features/races/screens/DetalleGPScreen';
+import ComparadorScreen from '../../src/features/standings/screens/ComparadorScreen';
+import ClasificacionScreen from '../../src/features/standings/screens/ClasificacionScreen';
+import PerfilPilotoScreen from '../../src/features/standings/screens/PerfilPilotoScreen';
+import F1DataService from '../../src/core/services/F1DataService';
+import OpenF1Client from '../../src/core/services/OpenF1Client';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 import { AHORA, CLAVES, crearServidor, navegacionFalsa, reiniciarServicios, animacionInmediata } from './helpers/entorno';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -21,17 +21,17 @@ jest.mock('@expo/vector-icons', () => {
   return { Ionicons: ({ name }) => <Text testID={`icon-${name}`}>{name}</Text> };
 });
 // Envoltorios que solo registran los parámetros recibidos y delegan en la pantalla real.
-jest.mock('../../src/screens/DetalleGPScreen', () => {
+jest.mock('../../src/features/races/screens/DetalleGPScreen', () => {
   const React = require('react');
-  const Real = jest.requireActual('../../src/screens/DetalleGPScreen').default;
+  const Real = jest.requireActual('../../src/features/races/screens/DetalleGPScreen').default;
   const parametros = jest.fn();
   const Envoltorio = props => { parametros(props.route?.params); return React.createElement(Real, props); };
   Envoltorio.parametros = parametros;
   return { __esModule: true, default: Envoltorio };
 });
-jest.mock('../../src/screens/ComparadorScreen', () => {
+jest.mock('../../src/features/standings/screens/ComparadorScreen', () => {
   const React = require('react');
-  const Real = jest.requireActual('../../src/screens/ComparadorScreen').default;
+  const Real = jest.requireActual('../../src/features/standings/screens/ComparadorScreen').default;
   const parametros = jest.fn();
   const Envoltorio = props => { parametros(props.route?.params); return React.createElement(Real, props); };
   Envoltorio.parametros = parametros;
@@ -149,14 +149,14 @@ async function abrirApp() {
 describe('Navegación real con AppNavigator', () => {
   test('la pestaña inicial es Inicio: muestra su contenido y figura como seleccionada', async () => {
     await abrirApp();
-    expect(screen.getByText('Hola, Diego')).toBeTruthy();
+    expect(screen.getByText('Bienvenido')).toBeTruthy();
     expect(pestana('Inicio').props.accessibilityState).toEqual(expect.objectContaining({ selected: true }));
     expect(NOMBRES_TABS.filter(n => n !== 'Inicio').map(n => pestana(n).props.accessibilityState?.selected)).toEqual(NOMBRES_TABS.slice(1).map(() => false));
   });
 
   test('cambiar de pestaña muestra cada pantalla registrada y actualiza la selección', async () => {
     await abrirApp();
-    const contenido = { 'En Vivo': 'DEMOSTRACIÓN • MARINA BAY', Tablas: 'Clasificación', Calendario: 'Registro Histórico', 'Más': 'CENTRO DE RECURSOS', Inicio: 'Hola, Diego' };
+    const contenido = { 'En Vivo': 'OPENF1 • ÚLTIMA SESIÓN DISPONIBLE', Tablas: 'Clasificación', Calendario: 'Registro Histórico', 'Más': 'CENTRO DE RECURSOS', Inicio: 'Bienvenido' };
     for (const [nombre, texto] of Object.entries(contenido)) {
       fireEvent.press(pestana(nombre));
       expect(await screen.findByText(texto)).toBeTruthy();
@@ -216,7 +216,7 @@ describe('Navegación real con AppNavigator', () => {
     ['Detalle GP', 'Calendario', 'GP de prueba', 'Temporada 2026 • Ronda 1', { etiqueta: 'Volver' }, 'Registro Histórico'],
     ['Comparador', 'Tablas', 'Comparar', 'Comparador Estadístico', { etiqueta: 'Volver' }, 'A. PRUEBA'],
     ['Perfil del piloto', 'Tablas', 'A. PRUEBA', 'Perfil del Piloto', { icono: 'icon-arrow-back' }, 'Comparar'],
-    ['Realidad aumentada', 'Más', 'Vista AR', 'Calibración AR', { etiqueta: 'Cerrar simulación AR' }, 'CENTRO DE RECURSOS'],
+    ['Trazado OpenF1', 'Más', 'Trazado de circuito', 'TRAZADO NO DISPONIBLE', { etiqueta: 'Volver' }, 'CENTRO DE RECURSOS'],
     ['Favoritos', 'Más', 'Favoritos', 'CENTRO DE PREFERENCIAS', { etiqueta: 'Volver' }, 'CENTRO DE RECURSOS'],
     ['Perfil', 'Más', 'Perfil', 'Perfil & Ajustes', { icono: 'icon-arrow-back' }, 'CENTRO DE RECURSOS'],
     ['Historial', 'Más', 'Histórico', 'Historial Multiplataforma (Web & Móvil)', { etiqueta: 'Volver' }, 'CENTRO DE RECURSOS'],
@@ -257,12 +257,15 @@ describe('Parámetros ausentes o inválidos', () => {
       .toEqual({ identidadInventada: '', favoritosGuardados: [] });
   });
 
-  test.each([
-    ['Clasificación', ClasificacionScreen, /No se pudo consultar la clasificación: Temporada no válida\./],
-    ['Comparador', ComparadorScreen, /No se pudo actualizar la comparación: Temporada no válida\./],
-  ])('%s con una temporada inválida informa el error sin consultar la red ni mostrar participantes', async (_nombre, Pantalla, mensaje) => {
-    render(<Pantalla navigation={navegacionFalsa()} route={{ params: { season: 'abc' } }} />);
-    expect(await screen.findByText(mensaje)).toBeTruthy();
+  test('Clasificación descarta una temporada inicial inválida sin consultar esa ruta', async () => {
+    render(<ClasificacionScreen navigation={navegacionFalsa()} route={{ params: { season: 'abc' } }} />);
+    expect(await screen.findByText('CAMPEONATO MUNDIAL 2026')).toBeTruthy();
+    expect(global.fetch.mock.calls.some(([url]) => String(url).includes('/abc'))).toBe(false);
+  });
+
+  test('Comparador con una temporada inválida informa el error sin consultar la red ni mostrar participantes', async () => {
+    render(<ComparadorScreen navigation={navegacionFalsa()} route={{ params: { season: 'abc' } }} />);
+    expect(await screen.findByText(/No se pudo actualizar la comparación: Temporada no válida\./)).toBeTruthy();
     expect(global.fetch).not.toHaveBeenCalled();
     expect(screen.queryByText(/PRUEBA|PTS/)).toBeNull();
   });

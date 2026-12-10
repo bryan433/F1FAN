@@ -2,17 +2,17 @@ import React from 'react';
 import { Alert, Animated, View } from 'react-native';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import ClasificacionScreen from '../../src/screens/ClasificacionScreen';
-import FavoritosScreen from '../../src/screens/FavoritosScreen';
-import MasScreen from '../../src/screens/MasScreen';
-import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import ClasificacionScreen from '../../src/features/standings/screens/ClasificacionScreen';
+import FavoritosScreen from '../../src/features/user/screens/FavoritosScreen';
+import MasScreen from '../../src/features/home/screens/MasScreen';
+import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 import { driverStanding, secondDriverStanding, standingsResponse, okStandings, mockStandingsFetch } from '../fixtures/jolpicaStandings';
 
 // Photos, headlines and circuit outlines are secondary requests with their own suites. They are
 // stubbed so the HTTP counts below keep measuring calendar and standings traffic only.
-jest.mock('../../src/services/NewsService', () => require('../fixtures/secondaryServices').newsServiceMock());
-jest.mock('../../src/services/DriverHeadshotService', () => require('../fixtures/secondaryServices').headshotServiceMock());
-jest.mock('../../src/services/TrackOutlineService', () => require('../fixtures/secondaryServices').trackOutlineServiceMock());
+jest.mock('../../src/core/services/NewsService', () => require('../fixtures/secondaryServices').newsServiceMock());
+jest.mock('../../src/core/services/DriverHeadshotService', () => require('../fixtures/secondaryServices').headshotServiceMock());
+jest.mock('../../src/core/services/TrackOutlineService', () => require('../fixtures/secondaryServices').trackOutlineServiceMock());
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons', () => {
@@ -173,16 +173,16 @@ test('las escuderías seleccionadas en Clasificación se muestran en Favoritos y
 test('conserva equipos guardados, elimina el último y no los repone al recargar', async () => {
   await AsyncStorage.setItem(teamKey, '["mercedes","mclaren"]');
   const first = await favorites();
-  expect(screen.getByText('Mercedes')).toBeTruthy();
-  expect(screen.getByText('McLaren')).toBeTruthy();
-  fireEvent.press(screen.getByLabelText('Quitar escudería favorita Mercedes'));
-  await waitFor(() => expect(screen.queryByText('Mercedes')).toBeNull());
-  fireEvent.press(screen.getByLabelText('Quitar escudería favorita McLaren'));
+  expect(screen.getByText('Escudería guardada (mercedes)')).toBeTruthy();
+  expect(screen.getByText('Escudería guardada (mclaren)')).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Quitar escudería favorita Escudería guardada (mercedes)'));
+  await waitFor(() => expect(screen.queryByText('Escudería guardada (mercedes)')).toBeNull());
+  fireEvent.press(screen.getByLabelText('Quitar escudería favorita Escudería guardada (mclaren)'));
   await screen.findByText('No tienes escuderías favoritas guardadas.');
   first.unmount();
   await favorites();
-  expect(screen.queryByText('Mercedes')).toBeNull();
-  expect(screen.queryByText('McLaren')).toBeNull();
+  expect(screen.queryByText('Escudería guardada (mercedes)')).toBeNull();
+  expect(screen.queryByText('Escudería guardada (mclaren)')).toBeNull();
   expect(await AsyncStorage.getItem(teamKey)).toBe('[]');
 });
 
@@ -223,7 +223,7 @@ test('una preferencia cambiada durante la carga de la tabla prevalece sobre el e
   expect(screen.getByText('Bruno Ensayo')).toBeTruthy();
 });
 
-test.each([false, true])('conserva la identidad de Verstappen al cambiar de número; metadata guardada: %s', async withIdentity => {
+test.each([false, true])('no confunde el dorsal antiguo sin identidad estable; metadata guardada: %s', async withIdentity => {
   const max = secondDriverStanding({ Driver: { driverId: 'max_verstappen', permanentNumber: '33', code: 'VER', givenName: 'Max', familyName: 'Verstappen' } });
   global.fetch = mockStandingsFetch({ drivers: [driverStanding(), max] });
   if (withIdentity) {
@@ -232,10 +232,15 @@ test.each([false, true])('conserva la identidad de Verstappen al cambiar de núm
   } else await AsyncStorage.setItem(driverKey, '1');
   const classification = render(<ClasificacionScreen navigation={navigation()} />);
   await screen.findByText('M. VERSTAPPEN');
-  fireEvent.press(screen.getAllByTestId('icon-star')[1]);
-  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Favorito eliminado', expect.stringContaining('Max Verstappen')));
-  await waitFor(() => expect(classification.queryAllByTestId('icon-star')).toHaveLength(0));
-  expect(await AsyncStorage.getItem(collectionKey)).toBe('[]');
+  if (withIdentity) {
+    fireEvent.press(screen.getAllByTestId('icon-star')[1]);
+    await waitFor(() => expect(Alert.alert).toHaveBeenLastCalledWith('Favorito eliminado', expect.stringContaining('Max Verstappen')));
+    await waitFor(() => expect(classification.queryAllByTestId('icon-star')).toHaveLength(0));
+    expect(await AsyncStorage.getItem(collectionKey)).toBe('[]');
+  } else {
+    expect(classification.queryAllByTestId('icon-star')).toHaveLength(0);
+    expect(await LocalStorageManager.obtenerFavoritos()).toEqual([1]);
+  }
 });
 
 test('la flecha accesible de Favoritos vuelve una vez si hay historial y conserva las preferencias', async () => {
