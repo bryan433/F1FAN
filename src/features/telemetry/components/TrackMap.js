@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
+import { font } from '../../../core/theme/typography';
 import { MAX_TRACK_SEGMENTS, TRACK_CANVAS, esPuntoValido, samplePoints } from '../../../core/utils/trackGeometry';
 import { USE_NATIVE_DRIVER } from '../../../core/utils/motion';
 import useReduceMotion from '../../../core/hooks/useReduceMotion';
@@ -112,13 +113,13 @@ function TrazadoReal({ trazado, circuitName }) {
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: Colors.backgroundDark,
+    backgroundColor: Colors.backgroundCard,
     borderRadius: 14,
     padding: 16,
     marginHorizontal: 16,
     marginVertical: 10,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   header: {
     flexDirection: 'row',
@@ -127,21 +128,22 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   trackName: {
+    ...font('mono', 700),
     color: Colors.textSecondary,
     fontSize: 12,
-    fontWeight: '800',
     letterSpacing: 0.8,
   },
   statusBadge: {
-    backgroundColor: 'rgba(225, 6, 0, 0.2)',
+    backgroundColor: 'rgba(255, 42, 0, 0.16)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 4,
   },
   statusText: {
+    ...font('mono', 700),
     color: Colors.primaryRed,
     fontSize: 12,
-    fontWeight: '800',
+    letterSpacing: 0.6,
   },
   mapCanvas: {
     height: 210,
@@ -168,9 +170,9 @@ const styles = StyleSheet.create({
     marginRight: 5,
   },
   legendText: {
+    ...font('archivo', 600),
     color: Colors.textSecondary,
     fontSize: 12,
-    fontWeight: '600',
   },
   // ---- Trazado real (OpenF1) ----
   realCanvas: {
@@ -181,7 +183,7 @@ const styles = StyleSheet.create({
   realTrackSegment: {
     position: 'absolute',
     height: REAL_SEGMENT_THICKNESS,
-    backgroundColor: 'rgba(0, 210, 190, 0.75)',
+    backgroundColor: 'rgba(0, 215, 182, 0.75)',
     borderRadius: REAL_SEGMENT_THICKNESS / 2,
   },
   realLegendRow: {
@@ -189,6 +191,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   unavailableText: {
+    ...font('archivo', 500),
     color: Colors.textSecondary,
     fontSize: 13,
     lineHeight: 19,

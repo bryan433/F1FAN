@@ -4,6 +4,17 @@
  * Cumple con RNF-01 (< 3s), RNF-02 (no sobrepasar 30 req/min) y Tabla 4 del SRS.
  */
 
+/** Default abort time for a request (ms). */
+export const DEFAULT_TIMEOUT_MS = 4000;
+// OpenF1 can take several seconds on heavy queries (driver lists, meetings, laps, positions):
+// secondary content that is not on the critical path waits longer instead of being aborted.
+export const SLOW_TIMEOUT_MS = 12000;
+// The latest-session flow (sessions/meetings by key, results, race control) has been measured at
+// 4-26 s on OpenF1; aborting earlier leaves En Vivo without data, so it waits up to 30 s.
+export const SESSION_TIMEOUT_MS = 30000;
+
+const resolveTimeout = value => (Number.isFinite(value) && value > 0 ? value : DEFAULT_TIMEOUT_MS);
+
 // Claves con operador de comparación de OpenF1, p. ej. { 'date>=': '2024-03-02T15:05:20.099Z' }.
 const CLAVE_COMPARACION = /^([A-Za-z0-9_]+)(>=|<=|>|<)$/;
 
@@ -55,15 +66,16 @@ class OpenF1Client {
    * Ejecuta peticiones HTTP con control de tasa (rate limiting) y timeout seguro
    * @param {string} endpoint 
    * @param {object} params 
+   * @param {{timeoutMs?: number}} [options] Abort time in ms; DEFAULT_TIMEOUT_MS when omitted.
    */
-  async fetchWithRateLimit(endpoint, params = {}) {
+  async fetchWithRateLimit(endpoint, params = {}, { timeoutMs } = {}) {
     await this.waitForRequestSlot();
 
     const queryString = buildQueryString(params);
     const url = `${this.baseUrl}${endpoint}${queryString ? `?${queryString}` : ''}`;
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000); // 4 segundos de timeout
+    const timeoutId = setTimeout(() => controller.abort(), resolveTimeout(timeoutMs));
 
     try {
       const response = await fetch(url, {
@@ -89,85 +101,135 @@ class OpenF1Client {
    * Obtiene la lista de pilotos oficiales
    * Endpoint: /drivers
    */
-  async getDrivers(params = {}) {
-    return this.fetchWithRateLimit('/drivers', params);
+  async getDrivers(params = {}, options) {
+    return this.fetchWithRateLimit('/drivers', params, options);
   }
 
   /**
    * Obtiene la lista de meetings / Grandes Premios de una temporada
    * Endpoint: /meetings?year=YYYY
    * @param {number} year 
+   * @param {{timeoutMs?: number}} [options]
    */
-  async getMeetings(year) {
+  async getMeetings(year, options) {
     if (!Number.isInteger(Number(year)) || Number(year) < 2023) {
       throw new Error('Temporada OpenF1 no válida.');
     }
-    return this.fetchWithRateLimit('/meetings', { year });
+    return this.fetchWithRateLimit('/meetings', { year }, options);
   }
 
   /**
    * Obtiene las sesiones de un Gran Premio específico
    * Endpoint: /sessions?meeting_key=ID
    * @param {number} meetingId 
+   * @param {{timeoutMs?: number}} [options]
    */
-  async getSessions(meetingId) {
-    return this.fetchWithRateLimit('/sessions', { meeting_key: meetingId });
+  async getSessions(meetingId, options) {
+    return this.fetchWithRateLimit('/sessions', { meeting_key: meetingId }, options);
+  }
+
+  /**
+   * Sessions matching one key; `'latest'` gives the most recent session OpenF1 knows.
+   * Endpoint: /sessions?session_key=ID
+   * @param {number|'latest'} sessionKey
+   * @param {{timeoutMs?: number}} [options]
+   */
+  async getSessionByKey(sessionKey, options) {
+    return this.fetchWithRateLimit('/sessions', { session_key: sessionKey }, options);
+  }
+
+  /**
+   * One Grand Prix (meeting) by key.
+   * Endpoint: /meetings?meeting_key=ID
+   * @param {number} meetingKey
+   * @param {{timeoutMs?: number}} [options]
+   */
+  async getMeetingByKey(meetingKey, options) {
+    return this.fetchWithRateLimit('/meetings', { meeting_key: meetingKey }, options);
   }
 
   /**
    * Obtiene los resultados de una sesión terminada
    * Endpoint: /session_result?session_key=ID
-   * @param {number} sessionId 
+   * @param {number} sessionId
+   * @param {{timeoutMs?: number}} [options]
    */
-  async getSessionResults(sessionId) {
-    return this.fetchWithRateLimit('/session_result', { session_key: sessionId });
+  async getSessionResults(sessionId, options) {
+    return this.fetchWithRateLimit('/session_result', { session_key: sessionId }, options);
+  }
+
+  /**
+   * Race control messages (flags, Safety Car, penalties) of a session.
+   * Endpoint: /race_control?session_key=ID
+   * @param {object} params OpenF1 filters (session_key, driver_number...)
+   * @param {{timeoutMs?: number}} [options]
+   */
+  async getRaceControl(params = {}, options) {
+    return this.fetchWithRateLimit('/race_control', params, options);
+  }
+
+  /**
+   * Team radio recordings (date, driver_number, recording_url) of a session.
+   * Endpoint: /team_radio?session_key=ID
+   * @param {object} params OpenF1 filters
+   * @param {{timeoutMs?: number}} [options]
+   */
+  async getTeamRadio(params = {}, options) {
+    return this.fetchWithRateLimit('/team_radio', params, options);
+  }
+
+  /**
+   * Weather samples (about one per minute) of a session.
+   * Endpoint: /weather?session_key=ID
+   * @param {object} params OpenF1 filters
+   * @param {{timeoutMs?: number}} [options]
+   */
+  async getWeather(params = {}, options) {
+    return this.fetchWithRateLimit('/weather', params, options);
+  }
+
+  /**
+   * Car telemetry samples (speed, throttle, brake, n_gear, rpm, drs; about 3.7 Hz).
+   * Always narrow it to one driver and a short time window, e.g.
+   * { session_key, driver_number, 'date>=': startISO, 'date<': endISO }.
+   * Endpoint: /car_data
+   * @param {object} params OpenF1 filters
+   * @param {{timeoutMs?: number}} [options]
+   */
+  async getCarData(params = {}, options) {
+    return this.fetchWithRateLimit('/car_data', params, options);
   }
 
   /**
    * Obtiene la clasificación general del campeonato de pilotos
    * Endpoint: /championship_drivers
    */
-  async getDriverStandings(year) {
+  async getDriverStandings(year, options) {
     if (!Number.isInteger(Number(year)) || Number(year) < 2023) {
       throw new Error('Temporada OpenF1 no válida.');
     }
-    return this.fetchWithRateLimit('/championship_drivers', { year });
+    return this.fetchWithRateLimit('/championship_drivers', { year }, options);
   }
 
   /**
    * Obtiene la clasificación general del campeonato de constructores
    * Endpoint: /championship_teams
    */
-  async getTeamStandings(year) {
+  async getTeamStandings(year, options) {
     if (!Number.isInteger(Number(year)) || Number(year) < 2023) {
       throw new Error('Temporada OpenF1 no válida.');
     }
-    return this.fetchWithRateLimit('/championship_teams', { year });
+    return this.fetchWithRateLimit('/championship_teams', { year }, options);
   }
 
   /**
    * Obtiene las vueltas registradas de una sesión
    * Endpoint: /laps?session_key=ID&lap_number=N&driver_number=NUM
    * @param {object} params filtros de OpenF1 (session_key, lap_number, driver_number...)
+   * @param {{timeoutMs?: number}} [options]
    */
-  async getLaps(params = {}) {
-    return this.fetchWithRateLimit('/laps', params);
-  }
-
-  /**
-   * Obtiene observaciones meteorológicas de una sesión.
-   * Endpoint: /weather?session_key=ID
-   */
-  async getWeather(params = {}) {
-    return this.fetchWithRateLimit('/weather', params);
-  }
-
-  /**
-   * Obtiene mensajes de dirección de carrera de una sesión.
-   * Endpoint: /race_control?session_key=ID
-   */
-  async getRaceControl(params = {}) {
-    return this.fetchWithRateLimit('/race_control', params);
+  async getLaps(params = {}, options) {
+    return this.fetchWithRateLimit('/laps', params, options);
   }
 
   /**
@@ -177,13 +239,14 @@ class OpenF1Client {
    * @param {number} driverNumber
    * @param {object} extraParams filtros adicionales, p. ej. ventana de tiempo
    *   { 'date>=': inicioISO, 'date<=': finISO }
+   * @param {{timeoutMs?: number}} [options]
    */
-  async getLocation(sessionKey, driverNumber, extraParams = {}) {
+  async getLocation(sessionKey, driverNumber, extraParams = {}, options) {
     return this.fetchWithRateLimit('/location', {
       session_key: sessionKey,
       ...(driverNumber ? { driver_number: driverNumber } : {}),
       ...extraParams
-    });
+    }, options);
   }
 }
 

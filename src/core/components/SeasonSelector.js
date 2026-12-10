@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
+import { font } from '../theme/typography';
 
 /** Control de presentación: el consumidor obtiene las temporadas y conserva la selección. */
 export default function SeasonSelector({
@@ -13,9 +14,9 @@ export default function SeasonSelector({
     <>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={accessibilityLabel}
         accessibilityState={{ expanded: visible }} onPress={onOpen} style={[styles.trigger, triggerStyle]}>
-        <Ionicons name="calendar-outline" size={18} color={Colors.accentOrange} />
+        <Ionicons name="calendar-outline" size={18} color={Colors.textMuted} />
         <Text style={styles.triggerText}>{selectedSeason ? `Temporada ${selectedSeason}` : 'Seleccionar temporada'}</Text>
-        <Ionicons name="chevron-down" size={18} color={Colors.textSecondary} />
+        <Ionicons name="chevron-down" size={18} color={Colors.textMuted} />
       </TouchableOpacity>
       {visible && (
         <Modal visible transparent animationType="fade" onRequestClose={onClose}>
@@ -29,7 +30,7 @@ export default function SeasonSelector({
                 </TouchableOpacity>
               </View>
               {loading && <View accessibilityState={{ busy: true }} style={styles.status}>
-                <ActivityIndicator color={Colors.accentOrange} accessibilityLabel="Cargando temporadas" />
+                <ActivityIndicator color={Colors.primaryRed} accessibilityLabel="Cargando temporadas" />
                 <Text style={styles.message}>Cargando temporadas...</Text>
               </View>}
               {!loading && error && <Text accessibilityRole="alert" style={styles.message}>{error}</Text>}
@@ -49,7 +50,7 @@ export default function SeasonSelector({
                     onPress={() => onSelect(year)}
                     style={[styles.option, year === selectedSeason && styles.selected]}>
                     <Text style={styles.optionText}>{year}</Text>
-                    {year === selectedSeason && <Ionicons name="checkmark-circle" size={18} color={Colors.accentOrange} />}
+                    {year === selectedSeason && <Ionicons name="checkmark-circle" size={18} color={Colors.textPrimary} />}
                   </TouchableOpacity>
                 ))}
               </ScrollView>
@@ -62,32 +63,33 @@ export default function SeasonSelector({
 }
 
 const styles = StyleSheet.create({
+  // Pill trigger (screens 08 and 14 season chip).
   trigger: {
-    minHeight: 44, marginHorizontal: 16, marginTop: 10, paddingHorizontal: 12,
+    minHeight: 44, marginHorizontal: 16, marginTop: 10, paddingHorizontal: 14,
     flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.backgroundCard,
-    borderRadius: 10, borderWidth: 1, borderColor: Colors.border,
+    borderRadius: 999, borderWidth: 1, borderColor: Colors.hairline,
   },
-  triggerText: { flex: 1, color: Colors.textPrimary, fontSize: 13, fontWeight: '700', marginHorizontal: 8 },
-  backdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20, backgroundColor: 'rgba(5, 7, 10, 0.82)' },
+  triggerText: { ...font('mono', 600), flex: 1, color: Colors.textPrimary, fontSize: 13, marginHorizontal: 8 },
+  backdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20, backgroundColor: 'rgba(11, 11, 15, 0.85)' },
   modal: {
-    width: '100%', maxWidth: 380, height: '72%', padding: 16, borderRadius: 18,
-    backgroundColor: Colors.backgroundCardElevated, borderWidth: 1, borderColor: Colors.borderHighlight,
+    width: '100%', maxWidth: 380, height: '72%', padding: 16, borderRadius: 22,
+    backgroundColor: Colors.backgroundCard, borderWidth: 1, borderColor: Colors.pillBorder,
   },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  title: { flex: 1, color: Colors.textPrimary, fontSize: 16, fontWeight: '800' },
+  title: { ...font('archivo', 800), flex: 1, color: Colors.textPrimary, fontSize: 18, letterSpacing: -0.4 },
   closeButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   status: { alignItems: 'center', paddingVertical: 12 },
-  message: { color: Colors.textSecondary, fontSize: 13, paddingVertical: 10 },
+  message: { ...font('archivo', 500), color: Colors.textSecondary, fontSize: 13, paddingVertical: 10 },
   list: { flex: 1 },
   option: {
     minHeight: 44, paddingHorizontal: 16, marginBottom: 8, flexDirection: 'row',
-    alignItems: 'center', justifyContent: 'space-between', borderRadius: 10,
-    backgroundColor: Colors.backgroundDark, borderWidth: 1, borderColor: Colors.border,
+    alignItems: 'center', justifyContent: 'space-between', borderRadius: 12,
+    backgroundColor: Colors.background, borderWidth: 1, borderColor: Colors.hairline,
   },
-  selected: { borderColor: Colors.accentOrange },
-  optionText: { color: Colors.textPrimary, fontSize: 14, fontWeight: '700' },
+  selected: { backgroundColor: Colors.surfaceHigh, borderColor: Colors.pillBorder },
+  optionText: { ...font('mono', 600), color: Colors.textPrimary, fontSize: 15 },
   retryButton: {
-    minHeight: 44, paddingHorizontal: 8, marginBottom: 12, justifyContent: 'center',
-    borderRadius: 8, backgroundColor: Colors.backgroundCard,
+    minHeight: 44, paddingHorizontal: 10, marginBottom: 12, justifyContent: 'center',
+    borderRadius: 999, backgroundColor: Colors.pillBackground, borderWidth: 1, borderColor: Colors.pillBorder,
   },
 });

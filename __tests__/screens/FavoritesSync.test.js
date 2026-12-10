@@ -8,6 +8,12 @@ import MasScreen from '../../src/features/home/screens/MasScreen';
 import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 import { driverStanding, secondDriverStanding, standingsResponse, okStandings, mockStandingsFetch } from '../fixtures/jolpicaStandings';
 
+// Photos, headlines and circuit outlines are secondary requests with their own suites. They are
+// stubbed so the HTTP counts below keep measuring calendar and standings traffic only.
+jest.mock('../../src/core/services/NewsService', () => require('../fixtures/secondaryServices').newsServiceMock());
+jest.mock('../../src/core/services/DriverHeadshotService', () => require('../fixtures/secondaryServices').headshotServiceMock());
+jest.mock('../../src/core/services/TrackOutlineService', () => require('../fixtures/secondaryServices').trackOutlineServiceMock());
+
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons', () => {
   const React = require('react');

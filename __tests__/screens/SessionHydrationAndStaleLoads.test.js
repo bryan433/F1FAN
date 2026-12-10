@@ -8,6 +8,9 @@ import AuthService from '../../src/core/services/AuthService';
 import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 import F1DataService from '../../src/core/services/F1DataService';
 
+// App waits for its custom fonts before rendering; treat them as loaded so the session gate is what gets tested.
+jest.mock('@expo-google-fonts/archivo', () => ({ useFonts: () => [true, null] }));
+
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );

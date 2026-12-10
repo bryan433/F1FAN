@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Colors } from '../theme/colors';
+import { Type, font } from '../theme/typography';
 
 /**
  * ErrorBoundary - Contiene los errores de render de cualquier pantalla.
@@ -53,30 +54,30 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   title: {
+    ...font('archivo', 800),
     color: Colors.textPrimary,
-    fontSize: 18,
-    fontWeight: '800',
+    fontSize: 20,
+    letterSpacing: -0.3,
     textAlign: 'center',
     marginBottom: 8,
   },
   message: {
+    ...Type.body,
     color: Colors.textSecondary,
-    fontSize: 14,
     textAlign: 'center',
-    marginBottom: 20,
+    marginBottom: 22,
   },
+  // Primary action: white pill with dark ink.
   retryButton: {
     minHeight: 44,
-    paddingHorizontal: 20,
+    paddingHorizontal: 22,
     justifyContent: 'center',
-    borderRadius: 8,
-    backgroundColor: Colors.backgroundCardElevated,
-    borderWidth: 1,
-    borderColor: Colors.borderHighlight,
+    borderRadius: 999,
+    backgroundColor: Colors.textPrimary,
   },
   retryText: {
-    color: Colors.textPrimary,
+    ...font('archivo', 700),
+    color: Colors.background,
     fontSize: 14,
-    fontWeight: '800',
   },
 });

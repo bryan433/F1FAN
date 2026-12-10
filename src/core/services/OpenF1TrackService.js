@@ -5,7 +5,7 @@
  * completa de un piloto y sus posiciones x/y durante esa vuelta. Si OpenF1 no tiene datos
  * se informa un error en español; nunca se inventa un trazado.
  */
-import OpenF1Client from './OpenF1Client';
+import OpenF1Client, { SLOW_TIMEOUT_MS } from './OpenF1Client';
 import { TRACK_CANVAS, closeLoopIfNear, esPuntoValido, normalizeTrackPoints } from '../utils/trackGeometry';
 
 // OpenF1 publica datos desde la temporada 2023.
@@ -14,6 +14,9 @@ export const FIRST_OPENF1_SEASON = 2023;
 export const REFERENCE_LAP_NUMBER = 2;
 const MAX_SESSION_ATTEMPTS = 3;
 const MIN_TRACK_POINTS = 20;
+// Meetings, sessions, laps and positions are heavy OpenF1 queries (several seconds at times):
+// they are not aborted at the client default of 4 s.
+export const TRACK_REQUEST_OPTIONS = Object.freeze({ timeoutMs: SLOW_TIMEOUT_MS });
 
 // Pasos que getTrackOutline informa con `onProgress`, en orden.
 export const TRACK_PROGRESS = {
@@ -71,7 +74,7 @@ export function getSearchableSeasons(ahora = Date.now()) {
 
 /** Grandes Premios de una temporada ordenados por fecha. Sin resultados (HTTP 404) devuelve []. */
 export async function getMeetingsForYear(anio, { client = OpenF1Client } = {}) {
-  const meetings = await consultarLista(() => client.getMeetings(anio));
+  const meetings = await consultarLista(() => client.getMeetings(anio, TRACK_REQUEST_OPTIONS));
   return meetings
     .filter(m => m && m.meeting_key != null)
     .map((m, indice) => ({ m, indice, inicio: parseOpenF1Date(m.date_start) }))
@@ -149,7 +152,7 @@ export async function getTrackOutline(meeting, { client = OpenF1Client, ahora = 
   }
 
   avisar(TRACK_PROGRESS.SESSION);
-  const sesiones = await consultarLista(() => client.getSessions(meetingKey));
+  const sesiones = await consultarLista(() => client.getSessions(meetingKey, TRACK_REQUEST_OPTIONS));
   if (sesiones.length === 0) throw crearError('NO_SESSIONS', TRACK_ERROR_MESSAGES.NO_SESSIONS);
 
   const candidatas = sessionCandidates(sesiones, ahora);
@@ -162,7 +165,7 @@ export async function getTrackOutline(meeting, { client = OpenF1Client, ahora = 
   let sesion = null;
   let vuelta = null;
   for (const candidata of candidatas.slice(0, MAX_SESSION_ATTEMPTS)) {
-    const vueltas = await consultarLista(() => client.getLaps({ session_key: candidata.session_key, lap_number: REFERENCE_LAP_NUMBER }));
+    const vueltas = await consultarLista(() => client.getLaps({ session_key: candidata.session_key, lap_number: REFERENCE_LAP_NUMBER }, TRACK_REQUEST_OPTIONS));
     vuelta = pickReferenceLap(vueltas);
     if (vuelta) { sesion = candidata; break; }
   }
@@ -174,7 +177,7 @@ export async function getTrackOutline(meeting, { client = OpenF1Client, ahora = 
   const filas = await consultarLista(() => client.getLocation(sesion.session_key, vuelta.driver_number, {
     'date>=': new Date(inicio).toISOString(),
     'date<=': new Date(fin).toISOString(),
-  }));
+  }, TRACK_REQUEST_OPTIONS));
   const puntos = cleanLocationPoints(filas);
   if (puntos.length < MIN_TRACK_POINTS) throw crearError('NO_LOCATION', TRACK_ERROR_MESSAGES.NO_LOCATION);
 

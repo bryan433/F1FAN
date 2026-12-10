@@ -18,6 +18,12 @@ jest.mock('@expo/vector-icons', () => {
   return { Ionicons: ({ name }) => <Text>{name}</Text> };
 });
 
+// DetalleGP requests the circuit outline when it opens; it stays pending here (the outline
+// service reads AsyncStorage and OpenF1, covered by its own suite).
+jest.mock('../../src/core/services/TrackOutlineService', () => ({
+  getTrackOutlineForRace: jest.fn(() => new Promise(() => {})),
+}));
+
 const session = { idSesion: 7782, session_key: 7782, tipo: 'Carrera', estado: 'Finalizado', source: 'openf1' };
 const meeting = { source: 'openf1', meeting_key: 1143, nombreCorto: 'GP controlado', sesiones: [session] };
 const result = overrides => ({ session_key: 7782, meeting_key: 1143, driver_number: 81,

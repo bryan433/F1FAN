@@ -1,6 +1,7 @@
 import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { Colors } from '../core/theme/colors';
 
 import BottomTabNavigator from './BottomTabNavigator';
 import DetalleGPScreen from '../features/races/screens/DetalleGPScreen';
@@ -20,7 +21,7 @@ export default function AppNavigator() {
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: '#0D0F12' },
+          contentStyle: { backgroundColor: Colors.background },
           animation: 'slide_from_right'
         }}
       >

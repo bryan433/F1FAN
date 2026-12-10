@@ -1,8 +1,48 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { Animated, Easing, View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
+import { Type, font } from '../../../core/theme/typography';
 import { calculateTimeRemaining } from '../../../core/utils/timezone';
 import { Ionicons } from '@expo/vector-icons';
+import { USE_NATIVE_DRIVER } from '../../../core/utils/motion';
+import useReduceMotion from '../../../core/hooks/useReduceMotion';
+
+/**
+ * Timing-board number: when the value changes, the new value rises 6 px into place and fades
+ * in (180 ms). The text itself updates at once; the first render and reduce motion are static.
+ */
+function TickNumber({ value, style }) {
+  const reduceMotion = useReduceMotion();
+  const progress = useRef(new Animated.Value(1)).current;
+  const previous = useRef(value);
+
+  useEffect(() => {
+    if (previous.current === value) return undefined;
+    previous.current = value;
+    if (reduceMotion) return undefined;
+    progress.setValue(0);
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: 180,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: USE_NATIVE_DRIVER,
+    });
+    // Finished or interrupted: always end fully visible.
+    animation.start(() => progress.setValue(1));
+    return () => animation.stop();
+  }, [value, reduceMotion, progress]);
+
+  return (
+    <Animated.Text
+      style={[style, {
+        opacity: progress,
+        transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }],
+      }]}
+    >
+      {value}
+    </Animated.Text>
+  );
+}
 
 export default function CountdownTimer({ targetDate, onCalendarPress, round, totalRounds, location, country, title = 'Próximo Gran Premio' }) {
   const [timeRemaining, setTimeRemaining] = useState(calculateTimeRemaining(targetDate));
@@ -38,27 +78,27 @@ export default function CountdownTimer({ targetDate, onCalendarPress, round, tot
       {hasTarget && !timeRemaining.isPassed ? (
       <View style={styles.timerRow} accessibilityLabel="Cuenta regresiva para la carrera">
         <View style={styles.timeBox}>
-          <Text style={styles.timeNumber}>{String(timeRemaining.days).padStart(2, '0')}</Text>
+          <TickNumber style={styles.timeNumber} value={String(timeRemaining.days).padStart(2, '0')} />
           <Text style={styles.timeUnit}>días</Text>
         </View>
 
         <Text style={styles.colon}>:</Text>
 
         <View style={styles.timeBox}>
-          <Text style={styles.timeNumber}>{String(timeRemaining.hours).padStart(2, '0')}</Text>
+          <TickNumber style={styles.timeNumber} value={String(timeRemaining.hours).padStart(2, '0')} />
           <Text style={styles.timeUnit}>horas</Text>
         </View>
 
         <Text style={styles.colon}>:</Text>
 
         <View style={styles.timeBox}>
-          <Text style={styles.timeNumber}>{String(timeRemaining.minutes).padStart(2, '0')}</Text>
+          <TickNumber style={styles.timeNumber} value={String(timeRemaining.minutes).padStart(2, '0')} />
           <Text style={styles.timeUnit}>min</Text>
         </View>
 
       </View>
       ) : (
-        <Text style={styles.locationText}>
+        <Text style={styles.statusText}>
           {hasTarget ? 'Inicio programado alcanzado. Estado real sin confirmar.' : 'Fecha y hora por confirmar.'}
         </Text>
       )}
@@ -74,101 +114,105 @@ export default function CountdownTimer({ targetDate, onCalendarPress, round, tot
 }
 
 const styles = StyleSheet.create({
+  // Hero card: solid dark red tint + red hairline stand in for the design's gradient.
   card: {
-    backgroundColor: Colors.backgroundCard,
-    borderRadius: 14,
-    padding: 16,
+    backgroundColor: Colors.heroTint,
+    borderRadius: 22,
+    padding: 20,
     marginHorizontal: 16,
     marginVertical: 10,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.heroBorder,
+    overflow: 'hidden',
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 9,
   },
   badgeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    flexShrink: 1,
+    marginRight: 10,
   },
   badgeText: {
-    color: Colors.primaryRed,
-    fontWeight: '800',
-    fontSize: 12,
-    letterSpacing: 0.8,
+    ...Type.eyebrow,
+    color: Colors.accentSoft,
+    letterSpacing: 1.2,
   },
   dotSeparator: {
-    color: Colors.textMuted,
-    marginHorizontal: 5,
+    ...font('mono', 700),
+    color: Colors.accentSoft,
+    fontSize: 12,
+    marginHorizontal: 6,
   },
   locationText: {
+    ...Type.eyebrow,
+    color: Colors.accentSoft,
+    letterSpacing: 1.2,
+  },
+  statusText: {
+    ...Type.monoMeta,
     color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
     textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   roundText: {
+    ...Type.monoMeta,
     color: Colors.textMuted,
-    fontSize: 12,
-    fontWeight: '600',
   },
   title: {
+    ...Type.display,
+    lineHeight: 37,
     color: Colors.textPrimary,
-    fontSize: 20,
-    fontWeight: '900',
-    letterSpacing: 0.3,
-    marginBottom: 14,
+    marginBottom: 18,
   },
   timerRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'flex-start',
   },
   timeBox: {
-    alignItems: 'center',
-    backgroundColor: Colors.backgroundDark,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    minWidth: 46,
+    alignItems: 'flex-start',
   },
   timeNumber: {
+    ...Type.monoBig,
     color: Colors.textPrimary,
-    fontSize: 18,
-    fontWeight: '800',
   },
   timeUnit: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-  },
-  colon: {
+    ...Type.unitLabel,
     color: Colors.textMuted,
-    fontSize: 18,
-    fontWeight: '700',
-    marginHorizontal: 5,
+    marginTop: 3,
   },
+  // Faint separators aligned with the digits' line box.
+  colon: {
+    ...font('mono', 400),
+    color: Colors.textFaint,
+    fontSize: 25,
+    lineHeight: 32,
+    marginHorizontal: 12,
+  },
+  // Secondary pill ("+ Calendario").
   calendarBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.backgroundCardElevated,
-    borderRadius: 8,
+    backgroundColor: Colors.pillBackground,
+    borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 10,
     minHeight: 44,
     marginLeft: 'auto',
+    marginTop: 14,
     borderWidth: 1,
-    borderColor: Colors.borderHighlight,
+    borderColor: Colors.pillBorder,
   },
   calendarBtnText: {
+    ...font('archivo', 600),
     color: Colors.textPrimary,
     fontSize: 12,
-    fontWeight: '600',
   },
 });

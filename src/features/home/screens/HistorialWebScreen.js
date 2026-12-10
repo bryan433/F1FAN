@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, ActivityIndicator } from 'react-native';
-import { Colors } from '../../../core/theme/colors';
+import { Colors, withAlpha } from '../../../core/theme/colors';
+import { Type, font } from '../../../core/theme/typography';
 import { Ionicons } from '@expo/vector-icons';
 import { filterHistoricalRaces, getSeasons, getSeasonHistory } from '../../../core/services/JolpicaService';
 import LocalStorageManager from '../../../core/storage/LocalStorageManager';
@@ -127,7 +128,7 @@ export default function HistorialWebScreen({ navigation }) {
           <Ionicons name="arrow-back" size={22} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text accessibilityRole="header" style={styles.navTitle}>Historial Multiplataforma (Web & Móvil)</Text>
-        <View style={{ width: 40 }} />
+        <View style={styles.navSpacer} />
       </View>
 
       {/* Selector de Temporada y Buscador en el Cliente (SD-08) */}
@@ -144,7 +145,7 @@ export default function HistorialWebScreen({ navigation }) {
             <Text style={[styles.yearText, styles.yearTextActive]}>
               {selectedSeason ? `Temporada ${selectedSeason}` : 'Seleccionar temporada'}
             </Text>
-            <Ionicons name="chevron-down" size={16} color="#FFFFFF" />
+            <Ionicons name="chevron-down" size={16} color={Colors.textMuted} />
           </TouchableOpacity>
         </View>
 
@@ -159,12 +160,7 @@ export default function HistorialWebScreen({ navigation }) {
             onChangeText={setSearchQuery}
           />
           {searchQuery ? (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Limpiar búsqueda"
-              hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-              onPress={() => setSearchQuery('')}
-            >
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Limpiar búsqueda" onPress={() => setSearchQuery('')} style={styles.clearButton}>
               <Ionicons name="close-circle" size={16} color={Colors.textMuted} />
             </TouchableOpacity>
           ) : null}
@@ -179,10 +175,9 @@ export default function HistorialWebScreen({ navigation }) {
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.seasonModal} accessibilityViewIsModal>
-            <View style={styles.modalAccentBar} />
             <View style={styles.modalHeaderRow}>
               <View style={styles.modalTitleBlock}>
-                <Ionicons name="time" size={16} color={Colors.accentOrange} style={{ marginRight: 8 }} />
+                <Ionicons name="time" size={16} color={Colors.textMuted} style={{ marginRight: 8 }} />
                 <Text accessibilityRole="header" style={styles.modalTitle}>Selecciona una temporada</Text>
               </View>
               <TouchableOpacity
@@ -210,7 +205,7 @@ export default function HistorialWebScreen({ navigation }) {
                     Temporada {year}
                   </Text>
                   {year === selectedSeason && (
-                    <Ionicons name="checkmark-circle" size={16} color="#FFFFFF" />
+                    <Ionicons name="checkmark-circle" size={16} color={Colors.textPrimary} />
                   )}
                 </TouchableOpacity>
               ))}
@@ -322,67 +317,76 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    paddingBottom: 8,
     backgroundColor: Colors.background,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: Colors.hairline,
   },
   backButton: {
-    padding: 6,
-    minWidth: 44,
-    minHeight: 44,
-    justifyContent: 'center',
+    width: 44,
+    height: 44,
     alignItems: 'center',
+    justifyContent: 'center',
   },
+  // Long title: wraps centered between the back button and the spacer.
   navTitle: {
+    ...font('archivo', 800),
     color: Colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '800',
+    fontSize: 16,
+    letterSpacing: -0.2,
+    textAlign: 'center',
+    flexShrink: 1,
+    marginHorizontal: 6,
+  },
+  navSpacer: {
+    width: 44,
   },
   controlBar: {
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: Colors.backgroundCard,
+    backgroundColor: Colors.background,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: Colors.hairline,
   },
   seasonRow: {
     flexDirection: 'row',
     gap: 10,
     marginBottom: 10,
   },
+  // Secondary pill: season chip, retry and close actions.
   yearPill: {
-    backgroundColor: Colors.backgroundDark,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
     minHeight: 44,
+    alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: Colors.pillBackground,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.pillBorder,
   },
+  // Selected season (chip and modal option): raised surface, no accent fill.
   yearPillActive: {
-    backgroundColor: Colors.primaryRed,
-    borderColor: Colors.primaryRed,
+    backgroundColor: Colors.surfaceHigh,
+    borderColor: Colors.pillBorder,
   },
   yearText: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '800',
+    ...font('archivo', 600),
+    color: Colors.textPrimary,
+    fontSize: 13,
   },
   yearTextActive: {
-    color: '#FFFFFF',
+    color: Colors.textPrimary,
   },
   seasonSelector: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(5, 7, 10, 0.82)',
+    backgroundColor: withAlpha(Colors.background, 0.85),
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
@@ -391,47 +395,38 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 380,
     height: '72%',
-    backgroundColor: Colors.backgroundCardElevated,
-    borderRadius: 18,
-    padding: 18,
-    borderWidth: 1.5,
-    borderColor: Colors.borderHighlight,
+    backgroundColor: Colors.backgroundCard,
+    borderRadius: 22,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: Colors.pillBorder,
     position: 'relative',
     overflow: 'hidden',
-  },
-  modalAccentBar: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 3,
-    backgroundColor: Colors.accentOrange,
   },
   modalHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 4,
-    marginBottom: 14,
+    marginBottom: 12,
   },
   modalTitleBlock: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
   },
   modalTitle: {
+    ...font('archivo', 800),
     color: Colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: 18,
+    letterSpacing: -0.4,
+    flexShrink: 1,
   },
   modalCloseCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: Colors.backgroundDark,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.border,
   },
   seasonOption: {
     height: 44,
@@ -439,140 +434,151 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    borderRadius: 10,
-    backgroundColor: Colors.backgroundDark,
+    borderRadius: 12,
+    backgroundColor: Colors.background,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   modalCloseBtn: {
     marginTop: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
   },
   dataNotice: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    padding: 12,
+    ...Type.caption,
+    color: Colors.textMuted,
+    lineHeight: 17,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 4,
   },
   spoilerBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(0, 210, 190, 0.12)',
+    backgroundColor: withAlpha(Colors.accentCyan, 0.12),
     borderWidth: 1,
-    borderColor: Colors.accentCyan,
-    borderRadius: 10,
+    borderColor: withAlpha(Colors.accentCyan, 0.35),
+    borderRadius: 13,
     marginHorizontal: 16,
     marginBottom: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   spoilerBarText: {
+    ...font('archivo', 700),
     color: Colors.textPrimary,
     fontSize: 12,
-    fontWeight: '700',
     flex: 1,
     marginRight: 8,
   },
   spoilerRevealBtn: {
     backgroundColor: Colors.accentCyan,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    justifyContent: 'center',
+    borderRadius: 999,
   },
   spoilerRevealText: {
-    color: '#000000',
-    fontSize: 12,
-    fontWeight: '800',
+    ...Type.pill,
+    color: Colors.liveInk,
   },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.backgroundDark,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    backgroundColor: Colors.backgroundCard,
+    borderRadius: 13,
+    paddingHorizontal: 13,
+    minHeight: 44,
     borderWidth: 1,
-    borderColor: Colors.borderHighlight,
+    borderColor: Colors.hairline,
   },
   searchInput: {
+    ...font('archivo', 500),
     flex: 1,
     color: Colors.textPrimary,
-    fontSize: 13,
+    fontSize: 14,
+    paddingVertical: 10,
+  },
+  // 44pt target around the 16pt icon, pulled back to the box edge.
+  clearButton: {
+    padding: 14,
+    marginRight: -13,
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 30,
+    paddingBottom: 33,
   },
+  // Results table (screen 08 language): mono header, hairline-separated rows.
   tableHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.backgroundDark,
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    paddingTop: 10,
+    paddingBottom: 8,
   },
   th: {
+    ...font('mono', 600),
     color: Colors.textMuted,
     fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    letterSpacing: 0.8,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.divider,
+    borderTopWidth: 1,
+    borderTopColor: Colors.divider,
   },
   rndCol: {
+    ...font('mono', 700),
     width: 32,
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '800',
+    color: Colors.textPrimary,
+    fontSize: 15,
   },
   gpCol: {
     flex: 1.2,
+    paddingRight: 8,
   },
   gpName: {
+    ...font('archivo', 700),
     color: Colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '800',
+    fontSize: 14,
   },
   circuitName: {
-    color: Colors.textSecondary,
-    fontSize: 12,
+    ...Type.caption,
+    color: Colors.textMuted,
+    marginTop: 2,
   },
   winnerCol: {
     flex: 1.5,
     flexDirection: 'row',
     alignItems: 'center',
+    paddingRight: 8,
   },
   winnerName: {
+    ...font('archivo', 600),
     color: Colors.accentYellow,
-    fontSize: 12,
-    fontWeight: '800',
+    fontSize: 13,
+    flexShrink: 1,
   },
   poleCol: {
+    ...font('archivo', 500),
     flex: 1.2,
     textAlign: 'right',
     color: Colors.textSecondary,
     fontSize: 12,
-    fontWeight: '600',
   },
   emptyState: {
     padding: 30,
     alignItems: 'center',
+    gap: 12,
   },
   emptyText: {
+    ...Type.body,
     color: Colors.textSecondary,
-    fontSize: 13,
+    textAlign: 'center',
   },
 });
-

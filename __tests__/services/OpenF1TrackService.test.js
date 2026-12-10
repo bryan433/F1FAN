@@ -1,4 +1,4 @@
-import OpenF1Client, { buildQueryString } from '../../src/core/services/OpenF1Client';
+import OpenF1Client, { buildQueryString, DEFAULT_TIMEOUT_MS, SLOW_TIMEOUT_MS } from '../../src/core/services/OpenF1Client';
 import {
   getTrackOutline, getMeetingsForYear, filterMeetings, getSearchableSeasons, parseOpenF1Date,
   sessionCandidates, pickReferenceLap, cleanLocationPoints, TRACK_ERROR_MESSAGES, TRACK_PROGRESS,
@@ -102,6 +102,34 @@ describe('OpenF1Client: filtros de comparación y vueltas', () => {
     await OpenF1Client.getLocation(9472, 1);
     await OpenF1Client.getLaps({ session_key: 9472, lap_number: 2 });
     expect(rutasDe(global.fetch)).toEqual(['/location?session_key=9472&driver_number=1', '/laps?session_key=9472&lap_number=2']);
+  });
+
+  test('aborts after 4 s by default and waits up to the timeoutMs a call asks for', async () => {
+    jest.useFakeTimers();
+    try {
+      const signals = [];
+      global.fetch = jest.fn((_url, { signal }) => new Promise((_resolve, reject) => {
+        signals.push(signal);
+        signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })));
+      }));
+      expect(DEFAULT_TIMEOUT_MS).toBe(4000);
+      expect(SLOW_TIMEOUT_MS).toBe(12000);
+
+      const byDefault = expect(OpenF1Client.getDrivers({ session_key: 'latest' })).rejects.toMatchObject({ name: 'AbortError' });
+      await jest.advanceTimersByTimeAsync(3999);
+      expect(signals[0].aborted).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      await byDefault;
+
+      const slow = expect(OpenF1Client.getMeetings(2026, { timeoutMs: SLOW_TIMEOUT_MS })).rejects.toMatchObject({ name: 'AbortError' });
+      await jest.advanceTimersByTimeAsync(11999);
+      expect(signals[1].aborted).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      await slow;
+      expect(global.fetch.mock.calls[1][0]).toBe('https://api.openf1.org/v1/meetings?year=2026');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('consulta clima y control de carrera filtrados por sesión', async () => {

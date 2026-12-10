@@ -47,6 +47,8 @@ export function rutasPorDefecto() {
     '/drivers?session_key=7782': [pilotoOpenF1()],
     // OpenF1 publica el selector "latest"; una lista vacía representa falta de resultados.
     '/session_result?session_key=latest': [],
+    // Última sesión de OpenF1 para En Vivo (LatestSessionService): sin sesiones publicadas.
+    '/sessions?session_key=latest': [],
   };
 }
 

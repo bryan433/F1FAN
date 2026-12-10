@@ -13,6 +13,22 @@ jest.mock('../../src/core/services/F1DataService', () => ({
   subscribeConnectionChange: jest.fn(),
   isOfflineMode: false,
 }));
+// Inicio also loads headlines and the off-season summary after the next race. This suite covers
+// the race and calendar states, so those services stay pending here (HomeOffseason.test.js
+// covers them).
+jest.mock('../../src/core/services/NewsService', () => ({
+  getLatestNews: jest.fn(),
+  NEWS_SOURCE_LABEL: 'Motorsport.com',
+}));
+jest.mock('../../src/core/services/HomeOffseasonService', () => ({
+  getOffseasonSummary: jest.fn(),
+  resolveOffseasonYear: jest.fn(),
+}));
+jest.mock('../../src/core/services/TrackOutlineService', () => ({
+  getTrackOutlineForRace: jest.fn(),
+}));
+const { getLatestNews } = require('../../src/core/services/NewsService');
+const { getOffseasonSummary, resolveOffseasonYear } = require('../../src/core/services/HomeOffseasonService');
 
 const now = Date.parse('2026-11-01T12:00:00Z');
 const unsubscribe = jest.fn();
@@ -35,6 +51,9 @@ beforeEach(() => {
   F1DataService.getNextRace.mockReset().mockResolvedValue(nextRace());
   F1DataService.subscribeConnectionChange.mockReturnValue(unsubscribe);
   F1DataService.isOfflineMode = false;
+  getLatestNews.mockImplementation(() => new Promise(() => {}));
+  getOffseasonSummary.mockImplementation(() => new Promise(() => {}));
+  resolveOffseasonYear.mockReturnValue(2026);
 });
 
 afterEach(() => {

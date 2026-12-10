@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { Colors } from '../theme/colors';
+import { font } from '../theme/typography';
 
 export default function LoadingScreen({ message = 'Cargando datos de F1...' }) {
   return (
@@ -20,10 +21,10 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   message: {
+    ...font('archivo', 600),
     marginTop: 16,
     color: Colors.textSecondary,
     fontSize: 14,
-    fontWeight: '600',
   },
 });
 

@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
+import { Type, font } from '../../../core/theme/typography';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function SessionCard({ session, onPress }) {
@@ -22,6 +23,8 @@ export default function SessionCard({ session, onPress }) {
       accessibilityRole="button"
       activeOpacity={0.75}
     >
+      <View style={[styles.statusBar, isLive && styles.statusBarLive]} />
+
       <View style={styles.leftCol}>
         <View style={styles.titleRow}>
           <Text style={styles.sessionType}>{session.tipo}</Text>
@@ -32,14 +35,14 @@ export default function SessionCard({ session, onPress }) {
             </View>
           )}
         </View>
-        <Text style={styles.timeText}>{scheduleLabel}</Text>
+        <Text style={[styles.timeText, isLive && styles.timeTextLive]}>{scheduleLabel}</Text>
       </View>
 
       <View style={styles.rightCol}>
         {isLive ? hasLap && (
           <View style={styles.badgeLive}>
             <Text style={styles.badgeLiveText}>VUELTA {session.vueltaActual}</Text>
-            <Ionicons name="chevron-forward" size={14} color={Colors.accentCyan} />
+            <Ionicons name="chevron-forward" size={14} color={Colors.liveInk} />
           </View>
         ) : isFinished ? (
           <View style={styles.badgeFinished}>
@@ -58,20 +61,30 @@ export default function SessionCard({ session, onPress }) {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 12,
+    borderRadius: 13,
     paddingVertical: 12,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     marginHorizontal: 16,
     marginBottom: 8,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   liveCard: {
-    borderColor: Colors.accentCyan,
-    backgroundColor: '#122026',
+    borderColor: Colors.liveBorder,
+  },
+  // Decorative 3x26 status bar: muted by default, green while live.
+  statusBar: {
+    width: 3,
+    height: 26,
+    borderRadius: 2,
+    backgroundColor: Colors.mutedBar,
+    marginRight: 13,
+  },
+  statusBarLive: {
+    backgroundColor: Colors.live,
   },
   leftCol: {
     flex: 1,
@@ -82,77 +95,77 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   sessionType: {
+    ...Type.rowTitle,
     color: Colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
     marginRight: 8,
   },
   liveIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(225, 6, 0, 0.2)',
-    paddingHorizontal: 6,
+    backgroundColor: 'rgba(23, 232, 143, 0.12)',
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: 999,
   },
   liveDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: Colors.primaryRed,
-    marginRight: 4,
+    backgroundColor: Colors.live,
+    marginRight: 5,
   },
   liveText: {
-    color: Colors.primaryRed,
+    ...font('mono', 700),
+    color: Colors.live,
     fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    letterSpacing: 1,
   },
   timeText: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500',
+    ...Type.monoMeta,
+    color: Colors.textMuted,
   },
+  timeTextLive: {
+    color: Colors.live,
+  },
+  // Long state labels wrap on the right instead of squeezing the title column.
   rightCol: {
     alignItems: 'flex-end',
+    marginLeft: 10,
+    flexShrink: 1,
+    maxWidth: '50%',
   },
+  // Live pill ("ENTRAR" look): green fill with dark ink.
   badgeLive: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 210, 190, 0.15)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: Colors.accentCyan,
+    backgroundColor: Colors.live,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
   },
   badgeLiveText: {
-    color: Colors.accentCyan,
-    fontSize: 12,
-    fontWeight: '700',
-    marginRight: 4,
+    ...Type.pill,
+    color: Colors.liveInk,
+    marginRight: 3,
   },
   badgeFinished: {
-    backgroundColor: Colors.backgroundCardElevated,
-    paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 6,
   },
   badgeFinishedText: {
+    ...font('mono', 600),
     color: Colors.textMuted,
     fontSize: 12,
-    fontWeight: '600',
+    letterSpacing: 0.3,
+    textAlign: 'right',
   },
   badgeUpcoming: {
-    backgroundColor: Colors.backgroundCardElevated,
-    paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
   },
   badgeUpcomingText: {
+    ...font('mono', 600),
     color: Colors.textSecondary,
     fontSize: 12,
-    fontWeight: '600',
+    letterSpacing: 0.3,
+    textAlign: 'right',
   },
 });
-

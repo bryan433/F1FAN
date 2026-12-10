@@ -1,12 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
-import { Colors } from '../../../core/theme/colors';
+import { Colors, withAlpha } from '../../../core/theme/colors';
+import { font, Type } from '../../../core/theme/typography';
 import LocalStorageManager from '../../../core/storage/LocalStorageManager';
 import AuthService from '../../../core/services/AuthService';
 import { resolveDriverFavorites } from '../../../core/utils/favorites';
 import { showAlert } from '../../../core/utils/alert';
 import { Ionicons } from '@expo/vector-icons';
 import F1DataService from '../../../core/services/F1DataService';
+import CountryFlag from '../../../core/components/CountryFlag';
+import useDriverHeadshots from '../../../core/hooks/useDriverHeadshots';
+import { findHeadshot } from '../../../core/services/DriverHeadshotService';
 
 export default function PerfilPilotoScreen({ route, navigation }) {
   const driverParam = route?.params?.driver;
@@ -66,6 +70,15 @@ export default function PerfilPilotoScreen({ route, navigation }) {
     };
   }, [driver, navigation]);
 
+  // Declared after the favorites effect so the saved favorites are read first. The OpenF1
+  // headshot is preferred over any `urlFoto` the driver data already carries.
+  // A driver missing from the latest session is looked up afterwards (bounded, see the hook).
+  const photoQuery = driver ? {
+    code: driver.codigo, number: driver.numero, lastName: driver.apellido, firstName: driver.nombre,
+  } : null;
+  const headshots = useDriverHeadshots(Boolean(driver), photoQuery ? [photoQuery] : null);
+  const photoUrl = (photoQuery ? findHeadshot(headshots, photoQuery) : null) || driver?.urlFoto || null;
+
   /**
    * Flujo CU-06: Gestión de favoritos con AsyncStorage
    */
@@ -113,7 +126,7 @@ export default function PerfilPilotoScreen({ route, navigation }) {
         <Ionicons
           name={isFavorite ? 'star' : 'star-outline'}
           size={18}
-          color={isFavorite ? '#000000' : Colors.textPrimary}
+          color={isFavorite ? Colors.star : Colors.textPrimary}
         />
       </TouchableOpacity>
     </View>
@@ -139,28 +152,38 @@ export default function PerfilPilotoScreen({ route, navigation }) {
     );
   }
 
+  // Team color for the hero tint, the number badge and the history bars (presentation only).
+  const teamColor = driver.colorHex || Colors.accentCyan;
+
   return (
     <View style={styles.container}>
       {navBar}
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
-        <View style={[styles.heroCard, { borderColor: driver.colorHex || Colors.accentCyan }]}>
+        <View style={[styles.heroCard, { borderColor: withAlpha(teamColor, 0.45) }]}>
+          <View pointerEvents="none" style={[styles.heroTint, { backgroundColor: teamColor }]} />
           <View style={styles.heroTop}>
             <View style={styles.heroLeftBlock}>
-              <View style={[styles.numberCircle, { backgroundColor: driver.colorHex || Colors.accentCyan }]}>
+              <View style={[styles.numberCircle, { backgroundColor: teamColor }]}>
                 <Text style={styles.numberLarge}>{driver.numero ?? '—'}</Text>
               </View>
-              {driver.urlFoto ? (
+              {photoUrl ? (
                 <Image
                   accessibilityLabel={`Foto de ${driver.nombre} ${driver.apellido || ''}`.trim()}
-                  source={{ uri: driver.urlFoto }}
+                  source={{ uri: photoUrl }}
                   style={styles.driverAvatarImg}
                   resizeMode="contain"
                 />
               ) : null}
             </View>
             <View style={styles.countryBadge}>
-              {driver.bandera ? <Text style={styles.countryFlag}>{driver.bandera}</Text> : null}
+              <CountryFlag
+                country={driver.pais}
+                nationality={driver.pais}
+                size={20}
+                style={styles.countryFlagImage}
+                fallback={driver.bandera ? <Text style={styles.countryFlag}>{driver.bandera}</Text> : null}
+              />
               <Text style={styles.countryName}>{driver.pais || 'País no disponible'}</Text>
             </View>
           </View>
@@ -178,7 +201,7 @@ export default function PerfilPilotoScreen({ route, navigation }) {
             <Ionicons
               name={isFavorite ? 'star' : 'star-outline'}
               size={18}
-              color={isFavorite ? '#000000' : Colors.accentYellow}
+              color={Colors.star}
               style={{ marginRight: 8 }}
             />
             <Text style={[styles.favActionText, isFavorite && styles.favActionTextActive]}>
@@ -225,222 +248,264 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
+    paddingHorizontal: 8,
+    paddingTop: 8,
+    paddingBottom: 8,
     backgroundColor: Colors.background,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: Colors.hairline,
   },
   backButton: {
-    padding: 6,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   navTitle: {
+    ...font('archivo', 800),
+    flex: 1,
+    textAlign: 'center',
+    marginHorizontal: 6,
     color: Colors.textPrimary,
     fontSize: 16,
-    fontWeight: '800',
+    letterSpacing: -0.2,
   },
+  // Round secondary pill; the star turns Colors.star when saved.
   favHeaderBtn: {
-    padding: 6,
-    borderRadius: 8,
-    backgroundColor: Colors.backgroundCardElevated,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.pillBackground,
+    borderWidth: 1,
+    borderColor: Colors.pillBorder,
   },
   favHeaderBtnActive: {
-    backgroundColor: Colors.accentYellow,
+    backgroundColor: withAlpha(Colors.star, 0.14),
+    borderColor: withAlpha(Colors.star, 0.45),
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 30,
+    paddingBottom: 33,
   },
   unavailableCard: {
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 14,
+    borderRadius: 15,
     padding: 20,
     marginHorizontal: 16,
     marginTop: 14,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   unavailableTitle: {
+    ...font('archivo', 800),
     color: Colors.textPrimary,
-    fontSize: 18,
-    fontWeight: '800',
+    fontSize: 19,
+    letterSpacing: -0.3,
     marginBottom: 6,
   },
   unavailableText: {
+    ...Type.body,
     color: Colors.textSecondary,
-    fontSize: 13,
+    lineHeight: 20,
   },
+  // Hero (screen 10): surface card washed with the team color.
   heroCard: {
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 14,
+    borderRadius: 22,
     padding: 20,
     marginHorizontal: 16,
     marginTop: 14,
-    borderWidth: 1.5,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  heroTint: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0.16,
   },
   heroTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 16,
   },
   heroLeftBlock: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
   },
   driverAvatarImg: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.backgroundDark,
+    width: 56,
+    height: 64,
+    borderRadius: 12,
+    backgroundColor: withAlpha(Colors.background, 0.45),
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.pillBorder,
   },
+  // Team number badge: big mono digits on the team color.
   numberCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 56,
+    height: 56,
+    borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
   },
   numberLarge: {
-    color: '#000000',
-    fontSize: 20,
-    fontWeight: '900',
+    ...font('mono', 700),
+    color: Colors.liveInk,
+    fontSize: 24,
   },
   countryBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.backgroundDark,
-    paddingHorizontal: 10,
+    flexShrink: 1,
+    marginLeft: 10,
+    backgroundColor: withAlpha(Colors.background, 0.45),
+    paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 6,
+    borderWidth: 1,
+    borderColor: Colors.pillBorder,
   },
   countryFlag: {
     fontSize: 16,
     marginRight: 6,
   },
+  countryFlagImage: {
+    marginRight: 6,
+  },
   countryName: {
-    color: Colors.textSecondary,
+    ...font('mono', 600),
+    flexShrink: 1,
+    color: Colors.textPrimary,
     fontSize: 12,
-    fontWeight: '700',
+    letterSpacing: 0.6,
   },
   driverName: {
+    ...Type.display,
     color: Colors.textPrimary,
-    fontSize: 26,
-    fontWeight: '900',
-    letterSpacing: 0.5,
+    fontSize: 30,
+    lineHeight: 31,
   },
   teamTitle: {
+    ...font('archivo', 600),
     color: Colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '600',
-    marginTop: 2,
-    marginBottom: 16,
+    fontSize: 15,
+    marginTop: 6,
+    marginBottom: 18,
   },
+  // Secondary pill with the favorite star color (design: "★ EN FAVORITOS").
   favActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.backgroundDark,
-    paddingVertical: 12,
-    borderRadius: 8,
+    minHeight: 44,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    backgroundColor: withAlpha(Colors.background, 0.4),
     borderWidth: 1,
-    borderColor: Colors.accentYellow,
+    borderColor: Colors.pillBorder,
   },
   favActionBtnActive: {
-    backgroundColor: Colors.accentYellow,
-    borderColor: Colors.accentYellow,
+    backgroundColor: withAlpha(Colors.star, 0.14),
+    borderColor: withAlpha(Colors.star, 0.45),
   },
   favActionText: {
-    color: Colors.accentYellow,
-    fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 0.5,
+    ...Type.pill,
+    color: Colors.star,
+    letterSpacing: 1.2,
   },
   favActionTextActive: {
-    color: '#000000',
+    color: Colors.star,
   },
   statsSection: {
     marginHorizontal: 16,
-    marginTop: 16,
+    marginTop: 22,
   },
   sectionHeader: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    ...Type.sectionHeader,
+    color: Colors.textMuted,
     marginBottom: 10,
   },
+  // Stat tiles: 2x2 so "No disponible" fits without breaking words.
   statsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    gap: 8,
+    rowGap: 8,
   },
   statBox: {
-    flex: 1,
+    width: '48.8%',
     backgroundColor: Colors.backgroundCard,
-    paddingVertical: 14,
-    alignItems: 'center',
-    borderRadius: 10,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    borderRadius: 13,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   statValue: {
+    ...font('mono', 700),
     color: Colors.textPrimary,
-    fontSize: 20,
-    fontWeight: '900',
+    fontSize: 22,
+    lineHeight: 26,
   },
   statLabel: {
+    ...font('archivo', 600),
     color: Colors.textMuted,
     fontSize: 12,
-    fontWeight: '700',
+    letterSpacing: 1.2,
     marginTop: 4,
   },
   historySection: {
     marginHorizontal: 16,
-    marginTop: 18,
+    marginTop: 22,
   },
   historyRow: {
-    backgroundColor: Colors.backgroundCard,
-    borderRadius: 10,
-    padding: 14,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    backgroundColor: Colors.backgroundCard,
+    borderRadius: 13,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
+  },
+  // 3x26 team-color bar.
+  historyBar: {
+    width: 3,
+    height: 26,
+    borderRadius: 2,
+    marginRight: 12,
   },
   raceInfo: {
     flex: 1,
+    marginRight: 10,
   },
   raceGp: {
+    ...Type.rowTitle,
     color: Colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '800',
   },
   raceStatus: {
+    ...Type.caption,
     color: Colors.textMuted,
-    fontSize: 12,
     marginTop: 2,
   },
   raceResult: {
     alignItems: 'flex-end',
   },
   racePos: {
-    color: Colors.accentCyan,
-    fontSize: 16,
-    fontWeight: '900',
+    ...font('mono', 700),
+    color: Colors.textPrimary,
+    fontSize: 17,
   },
   racePoints: {
+    ...font('mono', 600),
     color: Colors.textSecondary,
     fontSize: 12,
-    fontWeight: '600',
+    marginTop: 2,
   },
 });
-

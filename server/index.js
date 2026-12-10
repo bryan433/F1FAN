@@ -1,4 +1,5 @@
 require('dotenv').config();
+const https = require('https');
 const express = require('express');
 const cors = require('cors');
 const { createClient } = require('@supabase/supabase-js');
@@ -55,6 +56,7 @@ app.get('/', (req, res) => {
       calendar: '/api/f1/calendar?season=2026',
       driversStandings: '/api/f1/standings/drivers?season=2026',
       constructorsStandings: '/api/f1/standings/constructors?season=2026',
+      newsF1: '/api/news/f1?lang=es|en',
       syncFavoritos: '/api/favoritos/sync'
     }
   });
@@ -132,6 +134,114 @@ app.get('/api/f1/standings/constructors', async (req, res) => {
   } catch (err) {
     res.status(502).json({ error: 'Error al consultar API externa', details: err.message });
   }
+});
+
+// 3b. F1 news RSS proxy (Motorsport.com). The browser build cannot read the feed directly
+// because it sends no CORS headers. This is NOT an open proxy: it only fetches the
+// whitelisted feed for each language and never a URL taken from the request.
+const NEWS_FEEDS = Object.freeze({
+  es: 'https://es.motorsport.com/rss/f1/news/',
+  en: 'https://www.motorsport.com/rss/f1/news/',
+});
+const NEWS_ALLOWED_HOSTS = new Set(['es.motorsport.com', 'www.motorsport.com']);
+const NEWS_CACHE_TTL_MS = 10 * 60 * 1000;
+const NEWS_TIMEOUT_MS = 8000;
+const NEWS_MAX_BYTES = 3 * 1024 * 1024;
+const NEWS_MAX_REDIRECTS = 3;
+const NEWS_USER_AGENT = 'F1FanBackend/1.0 (RSS reader)';
+const newsInFlight = new Map();
+
+// Uses the core https module: server/package.json declares no Node engine, so global fetch
+// (Node 18+) is not guaranteed. One overall deadline covers redirects and the body download.
+function fetchFeedXml(feedUrl) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let currentRequest = null;
+    const finish = (error, body) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(deadline);
+      if (error) {
+        if (currentRequest) currentRequest.destroy();
+        reject(error);
+      } else {
+        resolve(body);
+      }
+    };
+    const deadline = setTimeout(() => finish(new Error(`Timeout after ${NEWS_TIMEOUT_MS} ms`)), NEWS_TIMEOUT_MS);
+
+    const request = (url, redirectsLeft) => {
+      let target;
+      try { target = new URL(url); } catch { return finish(new Error('Invalid upstream URL')); }
+      if (target.protocol !== 'https:' || !NEWS_ALLOWED_HOSTS.has(target.hostname)) {
+        return finish(new Error('Upstream redirect outside the allowed feed hosts'));
+      }
+      currentRequest = https.get(target, {
+        headers: {
+          'User-Agent': NEWS_USER_AGENT,
+          Accept: 'application/rss+xml, application/xml;q=0.9, text/xml;q=0.8',
+        },
+      }, res => {
+        const status = res.statusCode || 0;
+        if (status >= 300 && status < 400 && res.headers.location) {
+          res.resume();
+          if (redirectsLeft <= 0) return finish(new Error('Too many upstream redirects'));
+          let next;
+          try { next = new URL(res.headers.location, target).toString(); } catch { return finish(new Error('Invalid upstream redirect')); }
+          return request(next, redirectsLeft - 1);
+        }
+        if (status < 200 || status >= 300) {
+          res.resume();
+          return finish(new Error(`Upstream HTTP ${status}`));
+        }
+        const chunks = [];
+        let size = 0;
+        res.on('data', chunk => {
+          size += chunk.length;
+          if (size > NEWS_MAX_BYTES) return finish(new Error('Upstream response too large'));
+          chunks.push(chunk);
+        });
+        res.on('end', () => {
+          const xml = Buffer.concat(chunks).toString('utf8');
+          if (!/<rss[\s>]/i.test(xml) || !/<item[\s>]/i.test(xml)) {
+            return finish(new Error('Upstream response is not an RSS feed with items'));
+          }
+          finish(null, xml);
+        });
+        res.on('error', error => finish(error));
+      });
+      currentRequest.on('error', error => finish(error));
+    };
+    request(feedUrl, NEWS_MAX_REDIRECTS);
+  });
+}
+
+app.get('/api/news/f1', async (req, res) => {
+  const rawLang = req.query.lang === undefined ? 'es' : req.query.lang;
+  const lang = typeof rawLang === 'string' ? rawLang.trim().toLowerCase() : '';
+  if (!Object.prototype.hasOwnProperty.call(NEWS_FEEDS, lang)) {
+    return res.status(400).json({ error: 'Unsupported lang. Use "es" or "en".' });
+  }
+
+  const cacheKey = `news_f1_${lang}`;
+  let xml = getCached(cacheKey);
+  if (!xml) {
+    try {
+      // Concurrent cache misses share one upstream request.
+      if (!newsInFlight.has(cacheKey)) {
+        newsInFlight.set(cacheKey, fetchFeedXml(NEWS_FEEDS[lang])
+          .then(body => { setCached(cacheKey, body, NEWS_CACHE_TTL_MS); return body; })
+          .finally(() => newsInFlight.delete(cacheKey)));
+      }
+      xml = await newsInFlight.get(cacheKey);
+    } catch (err) {
+      return res.status(502).json({ error: `Could not fetch the news feed: ${err.message}` });
+    }
+  }
+
+  res.set('Content-Type', 'application/xml; charset=utf-8');
+  res.set('Cache-Control', 'public, max-age=300');
+  return res.send(xml);
 });
 
 // 4. Sincronización de Favoritos con Supabase

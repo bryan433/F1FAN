@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
+import { Type, font } from '../../../core/theme/typography';
 
 export default function TelemetryWidget({
   driverName,
@@ -73,63 +74,68 @@ export default function TelemetryWidget({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: Colors.backgroundDark,
-    borderRadius: 14,
+    backgroundColor: Colors.backgroundCard,
+    borderRadius: 15,
     padding: 14,
     marginHorizontal: 16,
     marginVertical: 10,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   topInfo: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 14,
   },
   driverTag: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
   },
+  // Team number badge (screen 05): team color fill with dark ink.
   numberBadge: {
     backgroundColor: Colors.accentCyan,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 4,
-    marginRight: 8,
+    minWidth: 42,
+    height: 42,
+    paddingHorizontal: 6,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 11,
   },
   numberText: {
-    color: '#000000',
-    fontSize: 12,
-    fontWeight: '900',
+    ...Type.badgeNumber,
+    color: Colors.liveInk,
   },
   driverText: {
+    ...font('archivo', 800),
     color: Colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '800',
+    fontSize: 17,
   },
   teamText: {
-    color: Colors.textSecondary,
-    fontSize: 12,
+    ...Type.monoMeta,
+    color: Colors.textMuted,
+    marginTop: 2,
   },
   drsBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
     borderWidth: 1,
   },
   drsActive: {
-    backgroundColor: 'rgba(0, 230, 118, 0.2)',
-    borderColor: Colors.accentGreen,
+    backgroundColor: 'rgba(23, 232, 143, 0.12)',
+    borderColor: Colors.liveBorder,
   },
   drsInactive: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderColor: Colors.border,
+    backgroundColor: Colors.backgroundCardElevated,
+    borderColor: Colors.hairline,
   },
   drsText: {
+    ...font('mono', 700),
     fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 0.5,
+    letterSpacing: 1,
   },
   drsTextActive: {
     color: Colors.accentGreen,
@@ -147,31 +153,26 @@ const styles = StyleSheet.create({
     minWidth: 70,
   },
   metricValue: {
+    ...Type.monoBig,
     color: Colors.textPrimary,
-    fontSize: 32,
-    fontWeight: '900',
-    lineHeight: 36,
   },
   metricLabel: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '700',
-    textTransform: 'uppercase',
+    ...Type.unitLabel,
+    color: Colors.textMuted,
+    marginTop: 2,
   },
   gearItem: {
     alignItems: 'center',
-    backgroundColor: Colors.backgroundCard,
+    backgroundColor: Colors.backgroundCardElevated,
     paddingHorizontal: 16,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: Colors.borderHighlight,
+    borderColor: Colors.hairline,
   },
   gearValue: {
-    color: Colors.accentCyan,
-    fontSize: 32,
-    fontWeight: '900',
-    lineHeight: 36,
+    ...Type.monoBig,
+    color: Colors.textPrimary,
   },
   pedalsContainer: {
     flex: 1,
@@ -180,18 +181,18 @@ const styles = StyleSheet.create({
   pedalRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginVertical: 2,
+    marginVertical: 3,
   },
   pedalLabel: {
+    ...font('mono', 600),
     color: Colors.textMuted,
     fontSize: 12,
-    fontWeight: '800',
-    width: 34,
+    width: 30,
   },
   pedalTrack: {
     flex: 1,
     height: 6,
-    backgroundColor: Colors.backgroundCardElevated,
+    backgroundColor: Colors.surfaceHigh,
     borderRadius: 3,
     overflow: 'hidden',
     marginHorizontal: 6,
@@ -205,11 +206,10 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primaryRed,
   },
   pedalPct: {
+    ...font('mono', 600),
     color: Colors.textSecondary,
     fontSize: 12,
-    fontWeight: '600',
-    width: 36,
+    width: 38,
     textAlign: 'right',
   },
 });
-

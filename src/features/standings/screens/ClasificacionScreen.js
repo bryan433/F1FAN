@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, StyleSheet, ScrollView, RefreshControl, Text, TouchableOpacity, TextInput } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
+import { Type, font } from '../../../core/theme/typography';
 import Header from '../../../core/components/Header';
 import StandingsTable from '../components/StandingsTable';
 import LoadingScreen from '../../../core/components/LoadingScreen';
@@ -13,6 +14,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { resolveDriverFavorites } from '../../../core/utils/favorites';
 import { getChileDateTimeParts } from '../../../core/utils/timezone';
 import { showAlert } from '../../../core/utils/alert';
+import useDriverHeadshots from '../../../core/hooks/useDriverHeadshots';
+import { findDriverMedia, findHeadshot } from '../../../core/services/DriverHeadshotService';
 
 export default function ClasificacionScreen({ navigation, route }) {
   const routeYear = String(route?.params?.season ?? '').trim();
@@ -171,6 +174,20 @@ export default function ClasificacionScreen({ navigation, route }) {
       })
     : drivers;
 
+  // Photos are requested only once the table has drivers, so they never delay the standings.
+  // Drivers missing from the latest OpenF1 session are looked up afterwards (bounded).
+  const photoQuery = driver => ({
+    code: driver.codigo, number: driver.numero, lastName: driver.apellido, firstName: driver.nombre,
+  });
+  const headshots = useDriverHeadshots(drivers.length > 0, drivers.map(photoQuery));
+  const photoFor = driver => findHeadshot(headshots, photoQuery(driver));
+  // Jolpica rows carry no team colour. For the current season the latest OpenF1 session's
+  // team colour is still valid, so it fills the gap; past seasons keep the default bar.
+  const isCurrentSeason = Number(season) === new Date().getFullYear();
+  const teamColorFor = isCurrentSeason
+    ? driver => findDriverMedia(headshots, photoQuery(driver))?.colorHex ?? null
+    : null;
+
   const filteredTeams = query
     ? teams.filter(t => {
         const name = (t.name || t.nombre || t.idEscuderia || '').toLowerCase();
@@ -237,7 +254,7 @@ export default function ClasificacionScreen({ navigation, route }) {
           style={styles.compareBtn}
           onPress={() => navigation.navigate('Comparador', { season })}
           activeOpacity={0.8}>
-          <Ionicons name="git-compare-outline" size={14} color={Colors.textPrimary} style={{ marginRight: 4 }} />
+          <Ionicons name="git-compare-outline" size={15} color={Colors.textPrimary} style={{ marginRight: 6 }} />
           <Text style={styles.compareBtnText}>Comparar</Text>
         </TouchableOpacity>
       </View>
@@ -302,7 +319,7 @@ export default function ClasificacionScreen({ navigation, route }) {
           </>}
           {/* Permanece montada para conservar la pestaña al cambiar de temporada. */}
           <View style={!snapshot && styles.hidden}>
-            <StandingsTable drivers={filteredDrivers} teams={filteredTeams}
+            <StandingsTable drivers={filteredDrivers} teams={filteredTeams} photoFor={photoFor} teamColorFor={teamColorFor}
               onDriverPress={driver => navigation.navigate('PerfilPiloto', { driverId: driver.idPiloto, driver })}
               onToggleFavorite={handleToggleFavorite} onToggleTeamFavorite={handleToggleTeamFavorite} />
           </View>
@@ -321,56 +338,57 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingTop: 4,
     paddingBottom: 10,
   },
   searchBarContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 8,
+    borderRadius: 13,
     marginHorizontal: 16,
-    marginBottom: 8,
-    paddingHorizontal: 10,
-    height: 38,
+    marginBottom: 12,
+    paddingHorizontal: 13,
+    height: 44,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   searchInput: {
+    ...font('archivo', 500),
     flex: 1,
     color: Colors.textPrimary,
-    fontSize: 12,
+    fontSize: 14,
     paddingVertical: 0,
   },
-  seasonControl: { flex: 1, marginRight: 12 },
+  seasonControl: { flex: 1, marginRight: 10 },
   seasonTrigger: { marginHorizontal: 0, marginTop: 0 },
   hidden: { display: 'none' },
   seasonText: {
+    ...Type.caption,
     color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '700',
   },
+  // Secondary pill, same height as the season chip.
   compareBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.backgroundCard,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
     minHeight: 44,
-    borderRadius: 6,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: Colors.pillBackground,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.pillBorder,
   },
   compareBtnText: {
+    ...font('archivo', 600),
     color: Colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 13,
   },
-  statusSummary: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 },
-  statusText: { color: Colors.textSecondary, fontSize: 12, marginTop: 4, textAlign: 'center' },
-  refreshButton: { paddingVertical: 12, minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 6 },
-  refreshText: { color: Colors.primaryRed, fontSize: 12, fontWeight: '700' },
+  statusSummary: { paddingHorizontal: 16, paddingBottom: 4 },
+  statusText: { ...Type.caption, color: Colors.textSecondary, lineHeight: 17, marginTop: 3, textAlign: 'center' },
+  // Text link in accent red.
+  refreshButton: { minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 999 },
+  refreshText: { ...Type.sectionLink, color: Colors.primaryRed, fontSize: 13 },
   scrollArea: {
     flex: 1,
   },
