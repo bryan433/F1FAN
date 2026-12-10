@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, TextInput } from 'react-native';
 import { Colors } from '../theme/colors';
+import { Type, font } from '../theme/typography';
 import Header from '../components/Header';
 import RaceCard from '../components/RaceCard';
 import OfflineBanner from '../components/OfflineBanner';
@@ -141,7 +142,7 @@ export default function CalendarioScreen({ navigation }) {
         onSelect={selectSeason} onRetry={loadSeasons} />
       {preferenceWarning && <Text accessibilityRole="alert" style={styles.filterNotice}>{preferenceWarning}</Text>}
 
-      <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
+      <View style={styles.metaBlock}>
         {metadata && <>
           <Text style={styles.historySub}>Procedencia: {metadata.origin === 'api' ? 'API Jolpica' : metadata.stale ? 'copia local vencida' : 'copia local vigente'}</Text>
           {metadata.origin !== 'api' && stored && <Text style={styles.historySub}>Guardado local: {stored.fechaChile} {stored.horaChile} (Santiago)</Text>}
@@ -151,8 +152,8 @@ export default function CalendarioScreen({ navigation }) {
         </>}
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Actualizar calendario"
           disabled={loading || !ready} accessibilityState={{ disabled: loading || !ready }}
-          onPress={() => loadCalendar({ forceRefresh: true })} style={styles.tabButton}>
-          <Text style={styles.tabTextActive}>Actualizar calendario</Text>
+          onPress={() => loadCalendar({ forceRefresh: true })} style={styles.linkButton}>
+          <Text style={styles.linkText}>Actualizar calendario</Text>
         </TouchableOpacity>
       </View>
 
@@ -216,8 +217,8 @@ export default function CalendarioScreen({ navigation }) {
           <View style={styles.historyCard}>
             <Text accessibilityRole="alert" style={styles.historyTitle}>{error}</Text>
             {errorDetail && <Text style={styles.historySub}>{errorDetail}</Text>}
-            <TouchableOpacity accessibilityRole="button" onPress={loadCalendar} style={styles.tabButton}>
-              <Text style={styles.tabTextActive}>Reintentar</Text>
+            <TouchableOpacity accessibilityRole="button" onPress={loadCalendar} style={styles.primaryButton}>
+              <Text style={styles.primaryButtonText}>Reintentar</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -234,13 +235,13 @@ export default function CalendarioScreen({ navigation }) {
               <TouchableOpacity
                 accessibilityRole="button"
                 onPress={() => setSearchQuery('')}
-                style={[styles.tabButton, styles.clearResultButton]}
+                style={styles.clearResultButton}
               >
-                <Text style={styles.tabTextActive}>Limpiar búsqueda</Text>
+                <Text style={styles.secondaryButtonText}>Limpiar búsqueda</Text>
               </TouchableOpacity>
             ) : calendar.length === 0 ? (
-              <TouchableOpacity accessibilityRole="button" onPress={loadCalendar} style={styles.tabButton}>
-                <Text style={styles.tabTextActive}>Volver a consultar</Text>
+              <TouchableOpacity accessibilityRole="button" onPress={loadCalendar} style={styles.primaryButton}>
+                <Text style={styles.primaryButtonText}>Volver a consultar</Text>
               </TouchableOpacity>
             ) : null}
           </View>
@@ -257,12 +258,16 @@ export default function CalendarioScreen({ navigation }) {
         {/* Registro Histórico Footer Mockup 14 */}
         <TouchableOpacity
           accessibilityRole="button"
-          style={styles.historyCard}
+          style={[styles.historyCard, styles.historyFooter]}
           onPress={() => navigation.navigate('HistorialWeb')}
           activeOpacity={0.8}
         >
-          <Text style={styles.historyTitle}>Registro Histórico</Text>
-          <Text style={styles.historySub}>Explora las temporadas y los resultados disponibles</Text>
+          <Ionicons name="time-outline" size={18} color={Colors.textMuted} style={styles.footerIcon} />
+          <View style={styles.footerText}>
+            <Text style={styles.footerTitle}>Registro Histórico</Text>
+            <Text style={styles.footerSub}>Explora las temporadas y los resultados disponibles</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
         </TouchableOpacity>
       </ScrollView>
     </View>
@@ -274,95 +279,168 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
+  metaBlock: {
+    paddingHorizontal: 16,
+    paddingTop: 6,
+  },
   searchBarContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 10,
+    borderRadius: 13,
     marginHorizontal: 16,
-    marginTop: 10,
+    marginTop: 6,
     marginBottom: 4,
-    paddingHorizontal: 12,
+    paddingHorizontal: 13,
     borderWidth: 1,
-    borderColor: Colors.border,
-    height: 42,
+    borderColor: Colors.hairline,
+    height: 44,
   },
   searchIcon: {
     marginRight: 8,
   },
   searchInput: {
+    ...font('archivo', 500),
     flex: 1,
     color: Colors.textPrimary,
-    fontSize: 13,
+    fontSize: 14,
     paddingVertical: 0,
   },
   clearSearchBtn: {
     padding: 4,
   },
+  // Secondary pill.
   clearResultButton: {
-    marginTop: 10,
-    backgroundColor: Colors.backgroundCardElevated,
-    paddingHorizontal: 16,
+    minHeight: 44,
+    marginTop: 12,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+    backgroundColor: Colors.pillBackground,
     borderWidth: 1,
-    borderColor: Colors.borderHighlight,
+    borderColor: Colors.pillBorder,
   },
+  secondaryButtonText: {
+    ...font('archivo', 600),
+    color: Colors.textPrimary,
+    fontSize: 13,
+  },
+  // Primary action: white CTA with dark ink.
+  primaryButton: {
+    minHeight: 44,
+    marginTop: 12,
+    paddingHorizontal: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+    backgroundColor: Colors.textPrimary,
+  },
+  primaryButtonText: {
+    ...font('archivo', 700),
+    color: Colors.background,
+    fontSize: 13,
+    letterSpacing: 0.3,
+  },
+  // Text link in accent red.
+  linkButton: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  linkText: {
+    ...Type.sectionLink,
+    color: Colors.primaryRed,
+    fontSize: 13,
+  },
+  // Filter chips (screen 14): content-sized pills, the active one white with dark ink.
   tabsContainer: {
     flexDirection: 'row',
-    backgroundColor: Colors.backgroundCardElevated,
-    borderRadius: 8,
+    gap: 7,
     marginHorizontal: 16,
-    marginVertical: 10,
-    padding: 3,
+    marginTop: 12,
+    marginBottom: 8,
   },
   filterNotice: {
+    ...Type.caption,
     color: Colors.textMuted,
-    fontSize: 11,
+    lineHeight: 16,
     marginHorizontal: 16,
     marginBottom: 10,
   },
   tabButton: {
-    flex: 1,
-    paddingVertical: 8,
+    minHeight: 44,
+    paddingHorizontal: 16,
     alignItems: 'center',
-    borderRadius: 6,
+    justifyContent: 'center',
+    borderRadius: 999,
+    backgroundColor: Colors.backgroundCard,
+    borderWidth: 1,
+    borderColor: Colors.hairline,
   },
   tabButtonActive: {
-    backgroundColor: Colors.backgroundCard,
+    backgroundColor: Colors.textPrimary,
+    borderColor: Colors.textPrimary,
   },
   tabText: {
-    color: Colors.textSecondary,
+    ...font('archivo', 700),
+    color: Colors.textMuted,
     fontSize: 12,
-    fontWeight: '800',
+    letterSpacing: 1,
   },
   tabTextActive: {
-    color: Colors.primaryRed,
+    color: Colors.background,
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 24,
+    paddingBottom: 26,
   },
   historyCard: {
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 12,
+    borderRadius: 15,
     padding: 16,
     marginHorizontal: 16,
     marginTop: 10,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
     alignItems: 'center',
   },
   historyTitle: {
+    ...Type.cardTitle,
     color: Colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '800',
+    textAlign: 'center',
   },
   historySub: {
+    ...Type.caption,
     color: Colors.textSecondary,
-    fontSize: 11,
+    lineHeight: 17,
     marginTop: 4,
     textAlign: 'center',
   },
+  // "Registro histórico" footer row (screen 14).
+  historyFooter: {
+    flexDirection: 'row',
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    marginTop: 16,
+  },
+  footerIcon: {
+    marginRight: 13,
+  },
+  footerText: {
+    flex: 1,
+    marginRight: 8,
+  },
+  footerTitle: {
+    ...Type.cardTitle,
+    color: Colors.textPrimary,
+    fontSize: 14,
+  },
+  footerSub: {
+    ...Type.caption,
+    color: Colors.textMuted,
+    marginTop: 3,
+  },
 });
-

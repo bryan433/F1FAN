@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
-import { Colors } from '../theme/colors';
+import { Colors, withAlpha } from '../theme/colors';
+import { font, Type } from '../theme/typography';
 import { Ionicons } from '@expo/vector-icons';
 import TrackMap from '../components/TrackMap';
 import PressableScale from '../components/PressableScale';
@@ -112,7 +113,7 @@ export default function ARScreen({ navigation, route }) {
             <View>
               <Text accessibilityRole="alert" style={styles.demoText}>{track.error}</Text>
               <PressableScale accessibilityRole="button" accessibilityLabel="Reintentar" style={styles.retryBtn} onPress={track.retry}>
-                <Ionicons name="refresh" size={16} color="#000000" style={{ marginRight: 6 }} />
+                <Ionicons name="refresh" size={16} color={Colors.background} style={{ marginRight: 6 }} />
                 <Text style={styles.retryBtnText}>Reintentar</Text>
               </PressableScale>
             </View>
@@ -138,7 +139,7 @@ export default function ARScreen({ navigation, route }) {
               <Ionicons name="close" size={24} color={Colors.textPrimary} />
             </Pulsable>
             <Text style={styles.headerTitle}>Calibración AR</Text>
-            <View style={{ width: realMeeting ? 44 : 40 }} />
+            <View style={{ width: 44 }} />
           </View>
 
           {/* Área de Cámara / Detección de Superficie */}
@@ -204,7 +205,7 @@ export default function ARScreen({ navigation, route }) {
               no se muestran posiciones inventadas. */}
           {!realMeeting && (
             <View style={styles.miniTower}>
-              <Text style={styles.miniGap}>CLASIFICACIÓN SIMULADA</Text>
+              <Text style={styles.miniTitle}>CLASIFICACIÓN SIMULADA</Text>
               <Text style={styles.miniGap}>VUELTA SIMULADA 24/62</Text>
               <Text style={styles.miniTowerRow}>1. VER <Text style={styles.miniGap}>LÍDER</Text></Text>
               <Text style={styles.miniTowerRow}>2. NOR <Text style={styles.miniGap}>+1.2s</Text></Text>
@@ -250,7 +251,7 @@ export default function ARScreen({ navigation, route }) {
             <View style={styles.arHud}>
               <View style={styles.arDriverPill}>
                 <View style={styles.favStarBadge}>
-                  <Ionicons name="star" size={10} color="#000000" />
+                  <Ionicons name="star" size={12} color={Colors.liveInk} />
                 </View>
                 <Text style={styles.arDriverName}>RUSSELL #63 · DEMO</Text>
               </View>
@@ -289,7 +290,9 @@ export default function ARScreen({ navigation, route }) {
               onPress={handleRecordClip}
               activeOpacity={0.8}
             >
-              <Ionicons name={isRecording ? 'stop-circle' : 'videocam'} size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
+              <View style={styles.recordDot}>
+                <Ionicons name={isRecording ? 'stop-circle' : 'videocam'} size={18} color={Colors.textPrimary} />
+              </View>
               <Text style={styles.recordBtnText}>
                 {isRecording ? 'SIMULANDO...' : 'Simular clip AR'}
               </Text>
@@ -302,29 +305,31 @@ export default function ARScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
+  // Dark camera-like canvas (screens 06 and 07).
   container: {
     flex: 1,
-    backgroundColor: '#050709',
+    backgroundColor: Colors.background,
   },
   demoBanner: {
-    backgroundColor: '#332712',
+    backgroundColor: withAlpha(Colors.star, 0.1),
     borderBottomWidth: 1,
-    borderBottomColor: Colors.accentYellow,
+    borderBottomColor: withAlpha(Colors.star, 0.3),
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 11,
   },
   demoTitle: {
-    color: Colors.accentYellow,
-    fontSize: 13,
-    fontWeight: '900',
+    ...Type.eyebrow,
+    color: Colors.star,
+    letterSpacing: 1.2,
     marginBottom: 4,
   },
   demoText: {
+    ...font('archivo', 500),
     color: Colors.textPrimary,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 13,
+    lineHeight: 18,
   },
-  // ---- Modo con trazado real (OpenF1) ----
+  // ---- Real track mode (OpenF1) ----
   pasos: {
     marginTop: 2,
   },
@@ -345,17 +350,19 @@ const styles = StyleSheet.create({
     height: 12,
     borderRadius: 6,
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.4)',
+    borderColor: Colors.mutedBar,
   },
   pasoTexto: {
+    ...font('archivo', 500),
     color: Colors.textSecondary,
     fontSize: 13,
     lineHeight: 18,
   },
   pasoTextoActual: {
+    ...font('archivo', 700),
     color: Colors.textPrimary,
-    fontWeight: '700',
   },
+  // Primary CTA: white with dark ink.
   retryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -364,17 +371,21 @@ const styles = StyleSheet.create({
     minWidth: 44,
     justifyContent: 'center',
     marginTop: 8,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    backgroundColor: Colors.accentYellow,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    backgroundColor: Colors.textPrimary,
+  },
+  retryBtnText: {
+    ...font('archivo', 700),
+    color: Colors.background,
+    fontSize: 13,
   },
   realCloseBtn: {
     width: 44,
     height: 44,
-    padding: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 22,
   },
   realScaleLabel: {
     color: Colors.textSecondary,
@@ -384,12 +395,12 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 18,
-    borderRadius: 12,
+    borderRadius: 999,
   },
   realPlaceBtn: {
     minHeight: 52,
     justifyContent: 'center',
-    borderRadius: 14,
+    borderRadius: 999,
   },
   realModeTab: {
     minHeight: 44,
@@ -400,9 +411,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   realRecordBtn: {
-    minHeight: 48,
-    borderRadius: 12,
+    minHeight: 52,
+    borderRadius: 999,
   },
+  // Floating translucent layer over the track; hairline instead of a drop shadow.
   realHud: {
     position: 'absolute',
     top: 8,
@@ -413,15 +425,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 16,
-    // Capa flotante translúcida: deja ver el trazado sin perder la lectura.
-    backgroundColor: 'rgba(22, 25, 34, 0.74)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
-    shadowColor: '#000000',
-    shadowOpacity: 0.35,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
+    backgroundColor: withAlpha(Colors.backgroundCard, 0.82),
+    borderWidth: 1,
+    borderColor: Colors.pillBorder,
     zIndex: 30,
   },
   realHudIcon: {
@@ -431,31 +437,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
-    backgroundColor: 'rgba(0, 210, 190, 0.16)',
+    backgroundColor: withAlpha(Colors.accentCyan, 0.16),
   },
   realHudTexts: {
     flex: 1,
   },
   realHudTitle: {
+    ...font('mono', 700),
     color: Colors.textPrimary,
     fontSize: 15,
     lineHeight: 19,
-    fontWeight: '900',
     letterSpacing: 0.3,
   },
   realHudNote: {
-    // Sobre material translúcido: más contraste y peso que un gris plano.
-    color: 'rgba(235, 238, 242, 0.88)',
+    // On translucent material: keep a high-contrast ink.
+    ...font('archivo', 600),
+    color: withAlpha(Colors.textPrimary, 0.86),
     fontSize: 13,
     lineHeight: 17,
-    fontWeight: '700',
-    letterSpacing: 0.2,
     marginTop: 1,
-  },
-  retryBtnText: {
-    color: '#000000',
-    fontSize: 13,
-    fontWeight: '900',
   },
   arRealTag: {
     flexShrink: 1,
@@ -465,6 +465,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   trackPlaceholder: {
+    ...font('archivo', 500),
     color: Colors.textSecondary,
     fontSize: 13,
     textAlign: 'center',
@@ -481,15 +482,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 14,
   },
+  // Round pill control.
   closeBtn: {
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.pillBackground,
+    borderWidth: 1,
+    borderColor: Colors.pillBorder,
   },
   headerTitle: {
+    ...font('archivo', 800),
     color: Colors.textPrimary,
     fontSize: 16,
-    fontWeight: '800',
+    letterSpacing: -0.2,
   },
   cameraViewport: {
     alignItems: 'center',
@@ -500,83 +508,88 @@ const styles = StyleSheet.create({
     width: 220,
     height: 220,
     borderWidth: 1,
-    borderColor: 'rgba(0, 210, 190, 0.2)',
-    borderRadius: 16,
+    borderColor: withAlpha(Colors.accentCyan, 0.25),
+    borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
-    marginBottom: 20,
+    marginBottom: 22,
   },
   corner: {
     position: 'absolute',
-    width: 20,
-    height: 20,
+    width: 28,
+    height: 28,
     borderColor: Colors.accentCyan,
   },
-  cornerTL: { top: -1, left: -1, borderTopWidth: 3, borderLeftWidth: 3 },
-  cornerTR: { top: -1, right: -1, borderTopWidth: 3, borderRightWidth: 3 },
-  cornerBL: { bottom: -1, left: -1, borderBottomWidth: 3, borderLeftWidth: 3 },
-  cornerBR: { bottom: -1, right: -1, borderBottomWidth: 3, borderRightWidth: 3 },
+  cornerTL: { top: -1, left: -1, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 24 },
+  cornerTR: { top: -1, right: -1, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 24 },
+  cornerBL: { bottom: -1, left: -1, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 24 },
+  cornerBR: { bottom: -1, right: -1, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 24 },
   instructionText: {
+    ...font('archivo', 500),
     color: Colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 14,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 20,
   },
+  // Floating control card.
   scaleCard: {
     backgroundColor: Colors.backgroundCard,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    borderTopWidth: 1,
-    borderColor: Colors.border,
+    marginHorizontal: 16,
+    marginBottom: 16,
+    padding: 18,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Colors.hairline,
   },
   scaleLabel: {
+    ...Type.eyebrow,
     color: Colors.textMuted,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    marginBottom: 10,
+    marginBottom: 12,
     textAlign: 'center',
   },
   scaleOptions: {
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: 12,
+    gap: 10,
     marginBottom: 16,
   },
+  // Scale pills: the selected one is white with dark ink.
   scalePill: {
-    backgroundColor: Colors.backgroundDark,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 8,
+    minHeight: 44,
+    justifyContent: 'center',
+    backgroundColor: Colors.pillBackground,
+    paddingHorizontal: 18,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.pillBorder,
   },
   scalePillActive: {
-    borderColor: Colors.accentCyan,
-    backgroundColor: 'rgba(0, 210, 190, 0.15)',
+    backgroundColor: Colors.textPrimary,
+    borderColor: Colors.textPrimary,
   },
   scalePillText: {
+    ...font('mono', 600),
     color: Colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 14,
   },
   scalePillTextActive: {
-    color: Colors.accentCyan,
+    color: Colors.background,
   },
+  // The screen's single red primary action; dark ink keeps AA contrast on red.
   placeBtn: {
-    backgroundColor: Colors.accentCyan,
+    backgroundColor: Colors.primaryRed,
+    minHeight: 52,
+    justifyContent: 'center',
     paddingVertical: 14,
-    borderRadius: 10,
+    borderRadius: 999,
     alignItems: 'center',
   },
   placeBtnText: {
-    color: '#000000',
-    fontSize: 13,
-    fontWeight: '900',
-    letterSpacing: 0.8,
+    ...font('archivo', 800),
+    color: Colors.background,
+    fontSize: 14,
+    letterSpacing: 1,
   },
   tableContainer: {
     flex: 1,
@@ -592,10 +605,12 @@ const styles = StyleSheet.create({
   arLiveTag: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 210, 190, 0.15)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
+    backgroundColor: withAlpha(Colors.background, 0.7),
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Colors.pillBorder,
   },
   liveDot: {
     width: 6,
@@ -605,46 +620,55 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   arLiveText: {
-    color: Colors.accentCyan,
-    fontSize: 11,
-    fontWeight: '900',
+    ...font('mono', 700),
+    color: Colors.textPrimary,
+    fontSize: 12,
+    letterSpacing: 1,
   },
   miniTower: {
     position: 'absolute',
-    top: 60,
+    top: 64,
     left: 16,
-    backgroundColor: 'rgba(13, 15, 18, 0.85)',
-    padding: 10,
-    borderRadius: 8,
+    backgroundColor: withAlpha(Colors.background, 0.82),
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: withAlpha(Colors.accentCyan, 0.35),
     zIndex: 10,
   },
-  miniTowerRow: {
-    color: Colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '800',
+  miniTitle: {
+    ...Type.eyebrow,
+    color: Colors.accentCyan,
+    letterSpacing: 1.2,
     marginBottom: 2,
   },
+  miniTowerRow: {
+    ...font('mono', 700),
+    color: Colors.textPrimary,
+    fontSize: 12,
+    marginTop: 3,
+  },
   miniGap: {
+    ...font('mono', 500),
     color: Colors.textSecondary,
-    fontSize: 10,
-    fontWeight: '600',
+    fontSize: 12,
   },
   tableTrackCanvas: {
     flex: 1,
     justifyContent: 'center',
   },
+  // Telemetry HUD: driver pill over a big mono speed readout.
   arHud: {
-    backgroundColor: 'rgba(13, 15, 18, 0.9)',
+    backgroundColor: withAlpha(Colors.backgroundCard, 0.88),
     marginHorizontal: 16,
-    padding: 14,
-    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: Colors.accentCyan,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    borderColor: withAlpha(Colors.accentCyan, 0.35),
+    alignItems: 'flex-start',
+    gap: 6,
     marginBottom: 10,
   },
   arDriverPill: {
@@ -652,81 +676,108 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   favStarBadge: {
-    backgroundColor: Colors.accentYellow,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    backgroundColor: Colors.star,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 6,
+    marginRight: 8,
   },
   arDriverName: {
+    ...font('archivo', 700),
+    flexShrink: 1,
     color: Colors.textPrimary,
     fontSize: 14,
-    fontWeight: '900',
+    letterSpacing: 0.3,
   },
   arSpeedRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
+    flexWrap: 'wrap',
   },
   arSpeedVal: {
-    color: Colors.accentCyan,
-    fontSize: 24,
-    fontWeight: '900',
-    marginRight: 4,
+    ...font('mono', 700),
+    color: Colors.textPrimary,
+    fontSize: 26,
+    lineHeight: 30,
+    marginRight: 6,
   },
   arSpeedUnit: {
+    ...Type.unitLabel,
     color: Colors.textMuted,
-    fontSize: 10,
-    fontWeight: '700',
   },
+  // Floating control card for the table step.
   bottomControls: {
     backgroundColor: Colors.backgroundCard,
-    padding: 16,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
+    marginHorizontal: 16,
+    marginBottom: 16,
+    padding: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Colors.hairline,
   },
   modeTabs: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    backgroundColor: Colors.backgroundDark,
-    borderRadius: 8,
-    padding: 3,
+    gap: 6,
     marginBottom: 12,
   },
+  // Mode pills: the selected one is white with dark ink.
   modeTab: {
     flex: 1,
-    paddingVertical: 8,
+    minHeight: 44,
+    justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 6,
+    paddingHorizontal: 6,
+    borderRadius: 999,
+    backgroundColor: Colors.pillBackground,
+    borderWidth: 1,
+    borderColor: Colors.pillBorder,
   },
   modeTabActive: {
-    backgroundColor: Colors.backgroundCardElevated,
+    backgroundColor: Colors.textPrimary,
+    borderColor: Colors.textPrimary,
   },
   modeTabText: {
-    color: Colors.textMuted,
-    fontSize: 11,
-    fontWeight: '800',
+    ...font('archivo', 700),
+    color: Colors.textSecondary,
+    fontSize: 12,
+    textAlign: 'center',
   },
   modeTabTextActive: {
-    color: Colors.textPrimary,
+    color: Colors.background,
   },
   recordBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.primaryRed,
-    paddingVertical: 12,
-    borderRadius: 8,
+    minHeight: 52,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: Colors.pillBackground,
+    borderWidth: 1,
+    borderColor: Colors.pillBorder,
   },
   recordBtnActive: {
-    backgroundColor: '#990000',
+    backgroundColor: withAlpha(Colors.primaryRed, 0.18),
+    borderColor: Colors.primaryRed,
+  },
+  // Red record dot behind the camera icon.
+  recordDot: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.primaryRed,
+    marginRight: 10,
   },
   recordBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    ...font('archivo', 700),
+    color: Colors.textPrimary,
+    fontSize: 14,
+    letterSpacing: 0.3,
   },
 });
-

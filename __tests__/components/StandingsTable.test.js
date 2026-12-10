@@ -125,3 +125,21 @@ test('la estrella de escudería transmite el equipo correcto y refleja su estado
   rerender(<StandingsTable teams={[{ ...team, esFavorito: true }]} onToggleTeamFavorite={onToggleTeamFavorite} />);
   expect(screen.getByLabelText('Quitar escudería favorita Equipo favorito')).toBeTruthy();
 });
+
+test('with a photo lookup each driver row shows a decorative photo, initials when there is none', () => {
+  const hidden = { includeHiddenElements: true };
+  const photoFor = jest.fn(driver => (driver.codigo === 'ANA' ? 'https://media.example.test/ana.png' : null));
+  render(<StandingsTable drivers={drivers()} photoFor={photoFor} />);
+  expect(screen.getByTestId('driver-photo-image', hidden).props.source).toEqual({ uri: 'https://media.example.test/ana.png' });
+  expect(screen.getByText('BE', hidden)).toBeTruthy();
+  // Decorative: the visible name stays the row's only text for assistive technology.
+  expect(screen.queryByText('BE')).toBeNull();
+  expect(screen.getByText('A. PRUEBA')).toBeTruthy();
+  expect(photoFor).toHaveBeenCalledTimes(2);
+});
+
+test('without a photo lookup the rows keep their previous layout', () => {
+  render(<StandingsTable drivers={drivers()} />);
+  expect(screen.queryByTestId('driver-photo-image', { includeHiddenElements: true })).toBeNull();
+  expect(screen.queryByTestId('driver-photo-initials', { includeHiddenElements: true })).toBeNull();
+});

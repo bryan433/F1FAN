@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Keyboard, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../theme/colors';
+import { Colors, withAlpha } from '../theme/colors';
+import { font, Type } from '../theme/typography';
 import { getChileDateTimeParts } from '../utils/timezone';
 import { USE_NATIVE_DRIVER } from '../utils/motion';
 import useReduceMotion from '../hooks/useReduceMotion';
@@ -187,7 +188,7 @@ export default function BuscarCarreraScreen({ navigation }) {
               <Text accessibilityRole="alert" style={styles.stateTitle}>{`No se pudieron cargar las carreras de ${temporada} desde OpenF1.`}</Text>
               <Text style={styles.stateText}>Revisa tu conexión e inténtalo de nuevo.</Text>
               <PressableScale accessibilityRole="button" accessibilityLabel="Reintentar" style={styles.retryButton} onPress={() => setIntento(valor => valor + 1)}>
-                <Ionicons name="refresh" size={17} color="#000000" style={styles.retryIcon} />
+                <Ionicons name="refresh" size={17} color={Colors.background} style={styles.retryIcon} />
                 <Text style={styles.retryText}>Reintentar</Text>
               </PressableScale>
             </View>
@@ -371,12 +372,12 @@ function DetalleCarrera({ meeting, onVerAR }) {
       </View>
       {aviso ? (
         <View style={styles.detailNote}>
-          <Ionicons name="warning-outline" size={17} color={Colors.accentYellow} style={styles.detailIcon} />
+          <Ionicons name="warning-outline" size={17} color={Colors.star} style={styles.detailIcon} />
           <Text style={styles.detailNoteText}>{aviso}</Text>
         </View>
       ) : null}
       <PressableScale accessibilityRole="button" accessibilityLabel="Ver en realidad aumentada" style={styles.arButton} onPress={onVerAR}>
-        <Ionicons name="cube" size={18} color="#000000" style={styles.arButtonIcon} />
+        <Ionicons name="cube" size={18} color={Colors.background} style={styles.arButtonIcon} />
         <Text style={styles.arButtonText}>Ver en realidad aumentada</Text>
       </PressableScale>
     </View>
@@ -404,11 +405,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   navTitle: {
+    ...font('archivo', 800),
     flex: 1,
     textAlign: 'center',
     color: Colors.textPrimary,
     fontSize: 17,
-    fontWeight: '700',
     letterSpacing: -0.2,
   },
   navSpacer: {
@@ -418,32 +419,33 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   listContent: {
-    paddingBottom: 32,
+    paddingBottom: 33,
   },
   largeTitleBlock: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingTop: 2,
     paddingBottom: 10,
   },
   largeTitle: {
+    ...font('archivo', 800),
     color: Colors.textPrimary,
-    fontSize: 34,
-    lineHeight: 40,
-    fontWeight: '800',
-    letterSpacing: -0.5,
+    fontSize: 32,
+    lineHeight: 38,
+    letterSpacing: -0.8,
   },
   subtitle: {
+    ...Type.monoMeta,
     color: Colors.textSecondary,
-    fontSize: 15,
-    lineHeight: 20,
-    marginTop: 2,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 4,
   },
   stickyBar: {
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 12,
-    // Material translúcido: el listado se adivina por debajo sin perder legibilidad.
-    backgroundColor: 'rgba(13, 15, 18, 0.86)',
+    // Translucent material: the list shows through without losing legibility.
+    backgroundColor: withAlpha(Colors.background, 0.9),
     ...Platform.select({ web: { backdropFilter: 'blur(20px) saturate(180%)' }, default: {} }),
   },
   stickyEdge: {
@@ -452,20 +454,24 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    backgroundColor: Colors.pillBorder,
   },
+  // Search field: hairline surface.
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 44,
-    paddingLeft: 12,
-    borderRadius: 12,
-    backgroundColor: Colors.backgroundInput,
+    minHeight: 46,
+    paddingLeft: 13,
+    borderRadius: 14,
+    backgroundColor: Colors.backgroundCard,
+    borderWidth: 1,
+    borderColor: Colors.hairline,
   },
   searchIcon: {
     marginRight: 8,
   },
   searchInput: {
+    ...font('archivo', 500),
     flex: 1,
     color: Colors.textPrimary,
     fontSize: 16,
@@ -481,13 +487,10 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   sectionLabel: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    paddingHorizontal: 20,
+    ...Type.sectionHeader,
+    color: Colors.textMuted,
+    lineHeight: 17,
+    paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 8,
   },
@@ -503,33 +506,35 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    backgroundColor: Colors.divider,
   },
   stateIconError: {
-    backgroundColor: 'rgba(255, 128, 0, 0.12)',
+    backgroundColor: withAlpha(Colors.accentOrange, 0.12),
   },
   stateTitle: {
+    ...font('archivo', 800),
     color: Colors.textPrimary,
     fontSize: 17,
     lineHeight: 22,
-    fontWeight: '700',
     letterSpacing: -0.2,
     textAlign: 'center',
   },
   stateText: {
+    ...Type.body,
     color: Colors.textSecondary,
-    fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
     marginTop: 6,
   },
   stateHint: {
+    ...font('archivo', 500),
     color: Colors.textSecondary,
     fontSize: 13,
     lineHeight: 18,
     textAlign: 'center',
     marginTop: 4,
   },
+  // Primary CTA: white with dark ink.
   retryButton: {
     flexDirection: 'row',
     minHeight: 44,
@@ -538,29 +543,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 18,
     paddingHorizontal: 22,
-    borderRadius: 12,
-    backgroundColor: Colors.accentCyan,
+    borderRadius: 999,
+    backgroundColor: Colors.textPrimary,
   },
   retryIcon: {
     marginRight: 6,
   },
   retryText: {
-    color: '#000000',
+    ...font('archivo', 700),
+    color: Colors.background,
     fontSize: 15,
-    fontWeight: '800',
   },
+  // Result rows: hairline cards.
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 68,
-    marginHorizontal: 12,
-    marginBottom: 4,
-    paddingHorizontal: 10,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 14,
+    backgroundColor: Colors.backgroundCard,
+    borderWidth: 1,
+    borderColor: Colors.hairline,
   },
   rowActive: {
     backgroundColor: Colors.backgroundCardElevated,
+    borderColor: Colors.pillBorder,
   },
   badge: {
     width: 48,
@@ -569,66 +579,67 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    backgroundColor: Colors.surfaceHigh,
   },
   badgeActive: {
-    backgroundColor: 'rgba(0, 210, 190, 0.18)',
+    backgroundColor: withAlpha(Colors.accentCyan, 0.18),
   },
   badgeDay: {
+    ...font('mono', 700),
     color: Colors.textPrimary,
     fontSize: 18,
-    lineHeight: 20,
-    fontWeight: '800',
-    fontVariant: ['tabular-nums'],
+    lineHeight: 21,
   },
   badgeMonth: {
+    ...font('mono', 600),
     color: Colors.textSecondary,
     fontSize: 12,
     lineHeight: 14,
-    fontWeight: '700',
-    letterSpacing: 0.6,
+    letterSpacing: 0.8,
   },
   rowInfo: {
     flex: 1,
     marginRight: 8,
   },
   rowTitle: {
+    ...font('archivo', 700),
     color: Colors.textPrimary,
     fontSize: 16,
     lineHeight: 21,
-    fontWeight: '700',
     letterSpacing: -0.2,
   },
   rowTitleCancelled: {
     color: Colors.textSecondary,
   },
   rowSubtitle: {
+    ...font('archivo', 500),
     color: Colors.textSecondary,
     fontSize: 13,
     lineHeight: 18,
     marginTop: 1,
   },
   rowCancelled: {
+    ...font('mono', 700),
     color: Colors.accentOrange,
     fontSize: 12,
     lineHeight: 16,
-    fontWeight: '700',
-    letterSpacing: 0.3,
+    letterSpacing: 0.6,
     marginTop: 2,
   },
   skeletonBlock: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: Colors.hairline,
   },
   skeletonLine: {
     height: 12,
     borderRadius: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: Colors.hairline,
   },
   skeletonLineShort: {
     width: '40%',
     marginTop: 8,
   },
   detailOfficial: {
+    ...font('archivo', 500),
     color: Colors.textSecondary,
     fontSize: 13,
     lineHeight: 18,
@@ -638,7 +649,9 @@ const styles = StyleSheet.create({
   detailGroup: {
     paddingVertical: 4,
     borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: Colors.divider,
+    borderWidth: 1,
+    borderColor: Colors.hairline,
   },
   detailRow: {
     flexDirection: 'row',
@@ -650,6 +663,7 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   detailLine: {
+    ...font('archivo', 500),
     flex: 1,
     color: Colors.textPrimary,
     fontSize: 14,
@@ -661,11 +675,14 @@ const styles = StyleSheet.create({
     marginTop: 12,
     padding: 12,
     borderRadius: 12,
-    backgroundColor: 'rgba(255, 215, 0, 0.1)',
+    backgroundColor: withAlpha(Colors.star, 0.1),
+    borderWidth: 1,
+    borderColor: withAlpha(Colors.star, 0.25),
   },
   detailNoteText: {
+    ...font('archivo', 500),
     flex: 1,
-    color: Colors.accentYellow,
+    color: Colors.star,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -675,16 +692,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 52,
     marginTop: 18,
-    borderRadius: 14,
-    backgroundColor: Colors.accentCyan,
+    borderRadius: 999,
+    backgroundColor: Colors.textPrimary,
   },
   arButtonIcon: {
     marginRight: 8,
   },
   arButtonText: {
-    color: '#000000',
+    ...font('archivo', 700),
+    color: Colors.background,
     fontSize: 16,
-    fontWeight: '800',
     letterSpacing: -0.1,
   },
 });

@@ -1,8 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { Colors } from '../theme/colors';
+import { Colors, withAlpha } from '../theme/colors';
+import { font, Type } from '../theme/typography';
 import F1DataService from '../services/F1DataService';
 import LoadingScreen from '../components/LoadingScreen';
+import DriverPhoto from '../components/DriverPhoto';
+import useDriverHeadshots from '../hooks/useDriverHeadshots';
+import { findHeadshot } from '../services/DriverHeadshotService';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function ComparadorScreen({ navigation, route }) {
@@ -35,6 +39,8 @@ export default function ComparadorScreen({ navigation, route }) {
   }, [season, attempt]);
 
   const drivers = table?.data ?? [];
+  // Photos are requested only after the standings arrived, so they never delay the comparison.
+  const headshots = useDriverHeadshots(drivers.length > 0);
   const driverA = drivers[indexA];
   const driverB = drivers[indexB];
   const sameDriver = (first, second) => (first.driverId ?? first.idPiloto) === (second.driverId ?? second.idPiloto);
@@ -62,8 +68,8 @@ export default function ComparadorScreen({ navigation, route }) {
       <View style={styles.metricRow} key={label}>
         <View style={styles.metricLabels}>
           <Text style={styles.metricTitle}>{label.toUpperCase()}</Text>
-          <Text style={[styles.valText, styles.valLeft, aWins && styles.valWinning]}>{display(valA)}</Text>
-          <Text style={[styles.valText, styles.valRight, bWins && styles.valWinning]}>{display(valB)}</Text>
+          <Text style={[styles.valText, styles.valLeft, aWins && styles.valWinning, valA == null && styles.valUnavailable]}>{display(valA)}</Text>
+          <Text style={[styles.valText, styles.valRight, bWins && styles.valWinning, valB == null && styles.valUnavailable]}>{display(valB)}</Text>
         </View>
         {comparable && (
           <View style={styles.barTrack}>
@@ -77,12 +83,24 @@ export default function ComparadorScreen({ navigation, route }) {
   };
 
   const driverHeading = (driver, side) => (
-    <View style={styles.driverCol}>
-      <View style={[styles.numberPill, { backgroundColor: side === 'left' ? Colors.accentCyan : Colors.accentOrange }]}>
+    <View style={[styles.driverCol, side === 'left' ? styles.driverColLeft : styles.driverColRight]}>
+      <DriverPhoto
+        uri={findHeadshot(headshots, {
+          code: driver.codigo, number: driver.numero, lastName: driver.apellido, firstName: driver.nombre,
+        })}
+        name={[driver.nombre, driver.apellido].filter(Boolean).join(' ')}
+        code={driver.codigo}
+        teamColor={side === 'left' ? Colors.accentCyan : Colors.accentOrange}
+        size={64}
+        decorative
+        style={styles.headingPhoto}
+      />
+      <View style={styles.numberPill}>
+        <View style={[styles.teamBar, { backgroundColor: side === 'left' ? Colors.accentCyan : Colors.accentOrange }]} />
         <Text style={styles.pillNumber}>{display(driver.numero)}</Text>
       </View>
       <Text style={styles.driverNameBig}>{(driver.apellido || driver.nombre || driver.codigo).toUpperCase()}</Text>
-      <Text style={styles.teamSub}>{driver.nombreEscuderia || 'No disponible'}</Text>
+      <Text style={[styles.teamLine, { color: side === 'left' ? Colors.accentCyan : Colors.accentOrange }]}>{driver.nombreEscuderia || 'No disponible'}</Text>
       <TouchableOpacity accessibilityRole="button"
         accessibilityLabel={`Seleccionar piloto ${side === 'left' ? 'izquierdo' : 'derecho'}`}
         style={styles.selectButton} onPress={() => setSelectionSide(side)}>
@@ -105,9 +123,9 @@ export default function ComparadorScreen({ navigation, route }) {
       {loading ? <LoadingScreen message="Cargando comparación..." /> : (
         <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
           <Text style={styles.cardHeader}>TEMPORADA {selectedSeason ?? season ?? 'ACTUAL'} • CARA A CARA</Text>
-          {table?.origin && <Text style={styles.cardHeader}>Fuente: Jolpica · {table.origin === 'api' ? 'API' : table.origin === 'cache' ? 'caché local' : 'última copia guardada'} · ronda {table.round ?? 'no disponible'}</Text>}
-          {table?.warning && <Text style={styles.teamSub}>{table.warning}</Text>}
-          {(error || table?.error) && <Text style={styles.teamSub}>No se pudo actualizar la comparación: {error || table.error}</Text>}
+          {table?.origin && <Text style={styles.sourceLine}>Fuente: Jolpica · {table.origin === 'api' ? 'API' : table.origin === 'cache' ? 'caché local' : 'última copia guardada'} · ronda {table.round ?? 'no disponible'}</Text>}
+          {table?.warning && <Text style={styles.notice}>{table.warning}</Text>}
+          {(error || table?.error) && <Text style={styles.notice}>No se pudo actualizar la comparación: {error || table.error}</Text>}
           {driverA && driverB ? <>
             <View style={styles.versusContainer}>
               {driverHeading(driverA, 'left')}
@@ -115,8 +133,8 @@ export default function ComparadorScreen({ navigation, route }) {
               {driverHeading(driverB, 'right')}
             </View>
             {selectionSide && <View style={styles.statsCard}>
-              <Text style={styles.cardHeader}>ELEGIR PILOTO {selectionSide === 'left' ? 'IZQUIERDO' : 'DERECHO'}</Text>
-              <Text style={styles.teamSub}>El piloto del otro lado no se puede seleccionar.</Text>
+              <Text style={styles.selectionTitle}>ELEGIR PILOTO {selectionSide === 'left' ? 'IZQUIERDO' : 'DERECHO'}</Text>
+              <Text style={styles.selectionHint}>El piloto del otro lado no se puede seleccionar.</Text>
               {drivers.map((driver, index) => {
                 const isOther = sameDriver(driver, selectionSide === 'left' ? driverB : driverA);
                 const isSelected = sameDriver(driver, selectionSide === 'left' ? driverA : driverB);
@@ -124,10 +142,10 @@ export default function ComparadorScreen({ navigation, route }) {
                 return <TouchableOpacity key={driver.driverId ?? driver.idPiloto}
                   accessibilityRole="button" accessibilityLabel={`Elegir a ${name}`}
                   accessibilityState={{ disabled: isOther, selected: isSelected }} disabled={isOther}
-                  style={[styles.driverOption, isOther && styles.driverOptionDisabled]}
+                  style={[styles.driverOption, isSelected && styles.driverOptionSelected, isOther && styles.driverOptionDisabled]}
                   onPress={() => selectDriver(index)}>
-                  <Text style={styles.selectButtonText}>{name}</Text>
-                  {isOther && <Text style={styles.teamSub}>Seleccionado en el otro lado</Text>}
+                  <Text style={styles.optionName}>{name}</Text>
+                  {isOther && <Text style={styles.optionNote}>Seleccionado en el otro lado</Text>}
                 </TouchableOpacity>;
               })}
               <TouchableOpacity accessibilityRole="button" onPress={() => setSelectionSide(null)} style={styles.selectButton}>
@@ -143,15 +161,15 @@ export default function ComparadorScreen({ navigation, route }) {
             </View>
             <View style={styles.chartCard}>
               <Text style={styles.chartTitle}>DELTA DE RITMO EN CARRERA</Text>
-              <Text style={styles.teamSub}>No disponible</Text>
-              <Text style={styles.teamSub}>Jolpica no proporciona ritmo de carrera, poles ni podios en esta consulta.</Text>
+              <Text style={styles.unavailableChip}>No disponible</Text>
+              <Text style={styles.chartNote}>Jolpica no proporciona ritmo de carrera, poles ni podios en esta consulta.</Text>
             </View>
             <TouchableOpacity accessibilityRole="button" style={styles.changeBtn} onPress={swapDrivers}>
               <Text style={styles.changeBtnText}>INTERCAMBIAR PILOTOS</Text>
             </TouchableOpacity>
-          </> : <Text style={styles.teamSub}>Se necesitan al menos dos pilotos con clasificación disponible para comparar.</Text>}
-          <TouchableOpacity style={styles.changeBtn} onPress={() => setAttempt(value => value + 1)}>
-            <Text style={styles.changeBtnText}>Reintentar / Actualizar</Text>
+          </> : <Text style={styles.notice}>Se necesitan al menos dos pilotos con clasificación disponible para comparar.</Text>}
+          <TouchableOpacity style={styles.secondaryBtn} onPress={() => setAttempt(value => value + 1)}>
+            <Text style={styles.secondaryBtnText}>Reintentar / Actualizar</Text>
           </TouchableOpacity>
         </ScrollView>
       )}
@@ -168,214 +186,291 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
+    paddingHorizontal: 8,
+    paddingTop: 8,
+    paddingBottom: 8,
     backgroundColor: Colors.background,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: Colors.hairline,
   },
   backButton: {
-    padding: 6,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   navTitle: {
+    ...font('archivo', 800),
+    flex: 1,
+    textAlign: 'center',
+    marginHorizontal: 6,
     color: Colors.textPrimary,
     fontSize: 16,
-    fontWeight: '800',
+    letterSpacing: -0.2,
   },
   swapBtn: {
-    padding: 6,
-    borderRadius: 6,
-    backgroundColor: Colors.backgroundCardElevated,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.pillBackground,
+    borderWidth: 1,
+    borderColor: Colors.pillBorder,
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 30,
+    paddingBottom: 33,
   },
+  // Head-to-head header (screen 09): two halves tinted with each side's color.
   versusContainer: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 20,
     marginHorizontal: 16,
-    marginTop: 14,
+    marginTop: 12,
     backgroundColor: Colors.backgroundCard,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: Colors.borderHighlight,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
+    borderColor: Colors.hairline,
+    overflow: 'hidden',
   },
   driverCol: {
-    alignItems: 'center',
     flex: 1,
+    alignItems: 'center',
+    paddingTop: 18,
+    paddingBottom: 16,
+    paddingHorizontal: 12,
+  },
+  // The inner padding keeps names clear of the centered VS badge.
+  driverColLeft: {
+    paddingRight: 24,
+    backgroundColor: withAlpha(Colors.accentCyan, 0.1),
+  },
+  driverColRight: {
+    paddingLeft: 24,
+    backgroundColor: withAlpha(Colors.accentOrange, 0.1),
   },
   selectButton: {
+    minHeight: 44,
     marginTop: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 8,
-    backgroundColor: Colors.backgroundCardElevated,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+    backgroundColor: Colors.pillBackground,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.pillBorder,
   },
   selectButtonText: {
+    ...Type.pill,
     color: Colors.textPrimary,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    letterSpacing: 0.8,
+    textAlign: 'center',
   },
   driverOption: {
-    paddingVertical: 14,
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingVertical: 10,
     paddingHorizontal: 12,
     borderBottomWidth: 1,
     borderBottomColor: Colors.divider,
-    borderRadius: 8,
+    borderRadius: 10,
+  },
+  driverOptionSelected: {
+    backgroundColor: Colors.surfaceHigh,
   },
   driverOptionDisabled: {
     opacity: 0.35,
   },
-  numberPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 8,
+  optionName: {
+    ...Type.rowTitle,
+    color: Colors.textPrimary,
+    fontSize: 14,
+  },
+  optionNote: {
+    ...Type.caption,
+    color: Colors.textMuted,
+    marginTop: 2,
+  },
+  headingPhoto: {
     marginBottom: 8,
-    minWidth: 38,
+  },
+  // Side number with its 3x26 team bar.
+  numberPill: {
+    flexDirection: 'row',
     alignItems: 'center',
+    marginBottom: 6,
+  },
+  teamBar: {
+    width: 3,
+    height: 26,
+    borderRadius: 2,
+    marginRight: 8,
   },
   pillNumber: {
-    color: '#000000',
-    fontSize: 13,
-    fontWeight: '900',
+    ...font('mono', 700),
+    color: Colors.textPrimary,
+    fontSize: 28,
+    lineHeight: 32,
   },
   driverNameBig: {
+    ...font('archivo', 800),
     color: Colors.textPrimary,
-    fontSize: 17,
-    fontWeight: '900',
+    fontSize: 18,
+    letterSpacing: -0.2,
     textAlign: 'center',
-    letterSpacing: 0.5,
   },
-  teamSub: {
-    color: Colors.textSecondary,
-    fontSize: 11,
+  teamLine: {
+    ...font('archivo', 500),
+    fontSize: 12,
     marginTop: 3,
     textAlign: 'center',
   },
+  notice: {
+    ...Type.body,
+    color: Colors.textSecondary,
+    lineHeight: 20,
+    textAlign: 'center',
+    paddingHorizontal: 16,
+    marginTop: 8,
+  },
   vsBadge: {
+    position: 'absolute',
+    top: '50%',
+    left: '50%',
     width: 38,
     height: 38,
+    marginTop: -19,
+    marginLeft: -19,
     borderRadius: 19,
-    backgroundColor: Colors.backgroundDark,
+    backgroundColor: Colors.background,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderLeftColor: Colors.accentCyan,
     borderRightColor: Colors.accentOrange,
-    borderTopColor: Colors.borderHighlight,
-    borderBottomColor: Colors.borderHighlight,
-    marginHorizontal: 8,
+    borderTopColor: Colors.hairline,
+    borderBottomColor: Colors.hairline,
+    zIndex: 2,
   },
   vsText: {
-    color: Colors.textPrimary,
+    ...font('mono', 700),
+    color: Colors.textMuted,
     fontSize: 12,
-    fontWeight: '900',
     letterSpacing: 1,
   },
   statsCard: {
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 16,
-    padding: 18,
+    borderRadius: 15,
+    padding: 16,
     marginHorizontal: 16,
-    marginTop: 14,
+    marginTop: 12,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   cardHeader: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    marginBottom: 16,
+    ...Type.sectionHeader,
+    color: Colors.textMuted,
     textAlign: 'center',
+    paddingHorizontal: 16,
+    marginTop: 18,
+    marginBottom: 4,
+  },
+  sourceLine: {
+    ...Type.monoMeta,
+    color: Colors.textMuted,
+    textAlign: 'center',
+    paddingHorizontal: 16,
+  },
+  selectionTitle: {
+    ...Type.sectionHeader,
+    color: Colors.textMuted,
+    marginBottom: 4,
+  },
+  selectionHint: {
+    ...Type.caption,
+    color: Colors.textMuted,
+    marginBottom: 8,
   },
   metricRow: {
-    marginBottom: 16,
+    marginBottom: 14,
   },
   metricLabels: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 7,
   },
+  // Mono values, mirrored left/right; the larger value is highlighted.
   valText: {
-    width: '48%',
-    minWidth: 0,
+    ...font('mono', 700),
+    maxWidth: '48%',
     flexShrink: 1,
     fontSize: 15,
     lineHeight: 20,
-    fontWeight: '800',
   },
   valWinning: {
-    fontSize: 16,
-    fontWeight: '900',
-    textShadowColor: 'rgba(255, 255, 255, 0.2)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
+    color: Colors.textPrimary,
+    fontSize: 17,
   },
   valLeft: {
-    color: Colors.accentCyan,
+    color: Colors.textSecondary,
     textAlign: 'left',
   },
   valRight: {
-    color: Colors.accentOrange,
+    color: Colors.textSecondary,
     textAlign: 'right',
   },
+  // Quiet chip for "No disponible".
+  valUnavailable: {
+    ...font('archivo', 600),
+    fontSize: 12,
+    lineHeight: 16,
+    color: Colors.textMuted,
+    backgroundColor: Colors.surfaceHigh,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
   metricTitle: {
+    ...font('archivo', 600),
     width: '100%',
     textAlign: 'center',
-    marginBottom: 6,
-    color: Colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    marginBottom: 4,
+    color: Colors.textMuted,
+    fontSize: 12,
+    letterSpacing: 1.4,
   },
+  // Mirrored bars: each side grows from the center gap in its own color.
   barTrack: {
-    height: 10,
-    borderRadius: 5,
+    height: 6,
     flexDirection: 'row',
-    overflow: 'hidden',
-    backgroundColor: Colors.backgroundDark,
-    borderWidth: 1,
-    borderColor: Colors.border,
   },
   barDivider: {
-    width: 2,
+    width: 3,
     height: '100%',
-    backgroundColor: Colors.background,
   },
   barLeft: {
     height: '100%',
+    borderRadius: 3,
     backgroundColor: Colors.accentCyan,
   },
   barRight: {
     height: '100%',
+    borderRadius: 3,
     backgroundColor: Colors.accentOrange,
   },
   chartCard: {
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 14,
+    borderRadius: 15,
     padding: 16,
     marginHorizontal: 16,
     marginTop: 12,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   chartHeader: {
     flexDirection: 'row',
@@ -384,14 +479,32 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   chartTitle: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '800',
+    ...Type.sectionHeader,
+    color: Colors.textMuted,
+    marginBottom: 10,
   },
   chartSub: {
+    ...font('mono', 700),
     color: Colors.accentGreen,
     fontSize: 13,
-    fontWeight: '800',
+  },
+  unavailableChip: {
+    ...font('archivo', 600),
+    alignSelf: 'flex-start',
+    fontSize: 12,
+    lineHeight: 16,
+    color: Colors.textMuted,
+    backgroundColor: Colors.surfaceHigh,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  chartNote: {
+    ...Type.caption,
+    color: Colors.textMuted,
+    lineHeight: 17,
   },
   mockWaveContainer: {
     height: 60,
@@ -433,25 +546,44 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   legendText: {
+    ...font('archivo', 700),
     color: Colors.textPrimary,
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 12,
   },
+  // Primary CTA: white with dark ink.
   changeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.primaryRed,
+    minHeight: 48,
+    backgroundColor: Colors.textPrimary,
     marginHorizontal: 16,
     marginTop: 16,
-    paddingVertical: 12,
-    borderRadius: 10,
+    paddingHorizontal: 18,
+    borderRadius: 999,
   },
   changeBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    ...font('archivo', 700),
+    color: Colors.background,
+    fontSize: 13,
+    letterSpacing: 0.8,
+  },
+  secondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    marginHorizontal: 16,
+    marginTop: 10,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    backgroundColor: Colors.pillBackground,
+    borderWidth: 1,
+    borderColor: Colors.pillBorder,
+  },
+  secondaryBtnText: {
+    ...font('archivo', 600),
+    color: Colors.textPrimary,
+    fontSize: 13,
   },
 });
-

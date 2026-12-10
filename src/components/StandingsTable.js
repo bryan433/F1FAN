@@ -1,8 +1,13 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { Animated, View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { Colors } from '../theme/colors';
+import { Type, font } from '../theme/typography';
 import { Ionicons } from '@expo/vector-icons';
 import DriverCard from './DriverCard';
+import useEntrance, { wipeInStyle } from '../hooks/useEntrance';
+
+// Rows that wipe in on the first load; later rows are below the fold and appear at once.
+const ANIMATED_ROWS = 10;
 
 export default function StandingsTable({
   drivers = [],
@@ -10,9 +15,15 @@ export default function StandingsTable({
   onDriverPress,
   onTeamPress,
   onToggleFavorite,
-  onToggleTeamFavorite
+  onToggleTeamFavorite,
+  // Optional driver -> photo URL lookup; when given, each driver row shows a small photo.
+  photoFor = null,
+  // Optional driver -> team colour lookup, used only when a row has no colorHex of its own.
+  teamColorFor = null,
 }) {
   const [activeTab, setActiveTab] = useState('pilotos'); // 'pilotos' | 'constructores'
+  // Timing-screen style entrance: the first rows wipe in from the left once, on first data.
+  const rowsIn = useEntrance(ANIMATED_ROWS, drivers.length > 0, { stagger: 30 });
 
   // Datos para la comparativa rápida de los dos punteros
   const leader1 = drivers[0];
@@ -55,13 +66,17 @@ export default function StandingsTable({
       {activeTab === 'pilotos' ? (
         <View style={styles.listContainer}>
           {drivers.map((driver, index) => (
-            <DriverCard
-              key={driver.idPiloto || index}
-              driver={driver}
-              position={driver.source === 'jolpica' ? driver.positionText || driver.posicionCampeonato || '—' : index + 1}
-              onPress={() => onDriverPress && onDriverPress(driver)}
-              onToggleFavorite={onToggleFavorite}
-            />
+            <Animated.View key={driver.idPiloto || index} style={index < ANIMATED_ROWS ? wipeInStyle(rowsIn[index]) : null}>
+              <DriverCard
+                driver={driver}
+                position={driver.source === 'jolpica' ? driver.positionText || driver.posicionCampeonato || '—' : index + 1}
+                onPress={() => onDriverPress && onDriverPress(driver)}
+                onToggleFavorite={onToggleFavorite}
+                showPhoto={typeof photoFor === 'function'}
+                photoUri={typeof photoFor === 'function' ? photoFor(driver) : null}
+                teamColor={!driver.colorHex && typeof teamColorFor === 'function' ? teamColorFor(driver) : null}
+              />
+            </Animated.View>
           ))}
 
           {/* Gráfico Comparativo Inferior según mockup 08 */}
@@ -129,38 +144,43 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  // Two-chip selector (screen 08): active chip is white with dark ink.
   tabContainer: {
     flexDirection: 'row',
-    backgroundColor: Colors.backgroundCardElevated,
-    borderRadius: 10,
+    gap: 7,
     marginHorizontal: 16,
     marginBottom: 14,
-    padding: 3,
   },
   tabButton: {
     flex: 1,
+    minHeight: 44,
     paddingVertical: 10,
     alignItems: 'center',
-    borderRadius: 8,
+    justifyContent: 'center',
+    borderRadius: 10,
+    backgroundColor: Colors.backgroundCard,
+    borderWidth: 1,
+    borderColor: Colors.hairline,
   },
   tabButtonActive: {
-    backgroundColor: Colors.primaryRed,
+    backgroundColor: Colors.textPrimary,
+    borderColor: Colors.textPrimary,
   },
   tabText: {
-    color: Colors.textSecondary,
+    ...font('archivo', 700),
+    color: Colors.textMuted,
     fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    letterSpacing: 1,
   },
   tabTextActive: {
-    color: '#FFFFFF',
+    color: Colors.background,
   },
   listContainer: {
     paddingBottom: 24,
   },
   teamCard: {
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 10,
+    borderRadius: 15,
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 14,
@@ -168,17 +188,18 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   teamPos: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '800',
-    width: 24,
+    ...font('mono', 700),
+    color: Colors.textPrimary,
+    fontSize: 17,
+    width: 28,
   },
+  // Decorative 3x26 team-color status bar.
   teamColor: {
-    width: 4,
-    height: 32,
+    width: 3,
+    height: 26,
     borderRadius: 2,
     marginRight: 12,
   },
@@ -186,52 +207,52 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   teamName: {
+    ...font('archivo', 700),
     color: Colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '800',
+    fontSize: 16,
   },
   teamPointsBox: {
     alignItems: 'flex-end',
   },
   teamPoints: {
+    ...font('mono', 700),
     color: Colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '900',
+    fontSize: 17,
   },
   teamPointsUnit: {
+    ...font('mono', 600),
     color: Colors.textMuted,
-    fontSize: 9,
-    fontWeight: '700',
+    fontSize: 12,
+    letterSpacing: 1,
   },
   comparisonBox: {
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 12,
-    padding: 14,
+    borderRadius: 14,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
     marginHorizontal: 16,
     marginTop: 10,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   compTitle: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 8,
-    textAlign: 'center',
+    ...Type.sectionHeader,
+    color: Colors.textMuted,
+    fontSize: 12,
+    letterSpacing: 1.7,
+    marginBottom: 10,
   },
   comparisonNotice: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    textAlign: 'center',
+    ...Type.caption,
+    color: Colors.textMuted,
   },
   compBar: {
     height: 8,
     borderRadius: 4,
     flexDirection: 'row',
     overflow: 'hidden',
-    marginBottom: 8,
+    marginBottom: 9,
+    backgroundColor: Colors.surfaceHigh,
   },
   barHalf: {
     height: '100%',
@@ -241,8 +262,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   compLabelText: {
-    fontSize: 12,
-    fontWeight: '800',
+    ...font('mono', 700),
+    fontSize: 13,
   },
 });
-

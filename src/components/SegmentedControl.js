@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import { Colors } from '../theme/colors';
+import { font } from '../theme/typography';
 import PressableScale from './PressableScale';
 import useReduceMotion from '../hooks/useReduceMotion';
 import { SPRINGS } from '../utils/motion';
@@ -72,7 +73,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     padding: RELLENO,
     borderRadius: 12,
-    backgroundColor: 'rgba(118, 118, 128, 0.24)',
+    backgroundColor: Colors.backgroundCard,
   },
   indicador: {
     position: 'absolute',
@@ -80,7 +81,7 @@ const styles = StyleSheet.create({
     bottom: RELLENO,
     left: RELLENO,
     borderRadius: 10,
-    backgroundColor: Colors.primaryRed,
+    backgroundColor: Colors.textPrimary,
     shadowColor: '#000000',
     shadowOpacity: 0.3,
     shadowRadius: 6,
@@ -94,13 +95,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   texto: {
+    ...font('mono', 600),
     color: Colors.textSecondary,
     fontSize: 15,
-    fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
+  // Active segment: dark ink on the white indicator.
   textoActivo: {
-    color: '#FFFFFF',
-    fontWeight: '800',
+    ...font('mono', 700),
+    color: Colors.background,
   },
 });

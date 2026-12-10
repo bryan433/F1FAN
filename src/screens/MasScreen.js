@@ -1,13 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
-import { Colors } from '../theme/colors';
+import { Colors, withAlpha } from '../theme/colors';
+import { Type } from '../theme/typography';
 import Header from '../components/Header';
-import { NEWS_HEADLINES } from '../data/mockData';
+import NewsSection from '../components/NewsSection';
 import { Ionicons } from '@expo/vector-icons';
 import AuthService from '../services/AuthService';
+import { NEWS_SOURCE_LABEL } from '../services/NewsService';
+import useLatestNews from '../hooks/useLatestNews';
+
+const NEWS_LIMIT = 5;
 
 export default function MasScreen({ navigation }) {
   const [userName, setUserName] = useState('Diego Morales');
+  const { state: news, load: loadNews } = useLatestNews({ limit: NEWS_LIMIT, auto: true });
 
   useEffect(() => {
     AuthService.getCurrentUser().then(user => {
@@ -38,7 +44,7 @@ export default function MasScreen({ navigation }) {
       title: 'Vista AR',
       subtitle: 'Circuito 3D en mesa',
       icon: 'cube',
-      color: '#A855F7',
+      color: Colors.accentPurple,
       route: 'RealidadAumentada'
     },
     {
@@ -93,8 +99,8 @@ export default function MasScreen({ navigation }) {
               onPress={() => item.route ? navigation.navigate(item.route) : item.onPress && item.onPress()}
               activeOpacity={0.8}
             >
-              <View style={[styles.iconBox, { backgroundColor: 'rgba(255,255,255,0.06)' }]}>
-                <Ionicons name={item.icon} size={22} color={item.color} />
+              <View style={[styles.iconBox, { backgroundColor: withAlpha(item.color, 0.12) }]}>
+                <Ionicons name={item.icon} size={20} color={item.color} />
               </View>
               <Text style={styles.itemTitle}>{item.title}</Text>
               <Text style={styles.itemSubtitle}>{item.subtitle}</Text>
@@ -102,26 +108,19 @@ export default function MasScreen({ navigation }) {
           ))}
         </View>
 
+        {/* Latest F1 headlines (Motorsport.com), with honest loading and unavailable states. */}
+        <NewsSection
+          state={news}
+          variant="list"
+          maxRows={NEWS_LIMIT - 1}
+          sourceLabel={NEWS_SOURCE_LABEL}
+          onRetry={() => loadNews({ forceRefresh: true })}
+        />
+
         {/* Sección Editorial y Noticias de F1 (Mockup 15) */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>ARTÍCULOS Y ANÁLISIS TÉCNICO</Text>
         </View>
-
-        {NEWS_HEADLINES.map((news) => (
-          <TouchableOpacity
-            key={news.id}
-            style={styles.newsCard}
-            onPress={() => Alert.alert(news.title, `${news.subtitle}\n\nPublicado: ${news.time}`)}
-            activeOpacity={0.8}
-          >
-            <View style={styles.badgeRow}>
-              <Text style={styles.newsCategory}>{news.category}</Text>
-              <Text style={styles.newsTime}>{news.time}</Text>
-            </View>
-            <Text style={styles.newsTitle}>{news.title}</Text>
-            <Text style={styles.newsSub}>{news.subtitle}</Text>
-          </TouchableOpacity>
-        ))}
 
         <TouchableOpacity
           style={styles.techExplainerCard}
@@ -149,105 +148,74 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 30,
+    paddingBottom: 33,
   },
+  // Hub grid (screen 15): two columns of surface tiles with hairline borders.
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    justifyContent: 'space-between',
     gap: 10,
     paddingHorizontal: 16,
-    marginTop: 10,
+    marginTop: 6,
   },
   gridItem: {
     width: '48%',
     backgroundColor: Colors.backgroundCard,
-    padding: 16,
-    borderRadius: 12,
+    paddingVertical: 15,
+    paddingHorizontal: 14,
+    borderRadius: 15,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   iconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 11,
   },
   itemTitle: {
+    ...Type.cardTitle,
     color: Colors.textPrimary,
     fontSize: 14,
-    fontWeight: '800',
   },
   itemSubtitle: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-    marginTop: 2,
+    ...Type.caption,
+    color: Colors.textMuted,
+    marginTop: 3,
   },
   sectionHeader: {
     paddingHorizontal: 16,
-    marginTop: 20,
-    marginBottom: 8,
+    marginTop: 24,
+    marginBottom: 11,
   },
   sectionTitle: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  newsCard: {
-    backgroundColor: Colors.backgroundCard,
-    borderRadius: 12,
-    padding: 14,
-    marginHorizontal: 16,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-  },
-  newsCategory: {
-    color: Colors.accentCyan,
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  newsTime: {
+    ...Type.sectionHeader,
     color: Colors.textMuted,
-    fontSize: 10,
   },
-  newsTitle: {
-    color: Colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '800',
-    marginBottom: 4,
-  },
-  newsSub: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-  },
+  // Highlight row: star-tinted surface and border (design's favorite highlight).
   techExplainerCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.backgroundCardElevated,
+    backgroundColor: withAlpha(Colors.star, 0.08),
     marginHorizontal: 16,
-    marginTop: 4,
-    padding: 14,
-    borderRadius: 12,
+    marginTop: 6,
+    paddingVertical: 13,
+    paddingHorizontal: 15,
+    borderRadius: 15,
     borderWidth: 1,
-    borderColor: Colors.borderHighlight,
+    borderColor: withAlpha(Colors.star, 0.25),
   },
   explainerTitle: {
+    ...Type.cardTitle,
     color: Colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '800',
+    fontSize: 14,
   },
   explainerSub: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-    marginTop: 2,
+    ...Type.caption,
+    color: Colors.textMuted,
+    marginTop: 3,
   },
 });
-

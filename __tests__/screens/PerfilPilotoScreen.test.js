@@ -4,8 +4,17 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import PerfilPilotoScreen from '../../src/screens/PerfilPilotoScreen';
 import LocalStorageManager from '../../src/storage/LocalStorageManager';
+import { buildHeadshotMaps, getDriverHeadshots, getFallbackDriverMedia } from '../../src/services/DriverHeadshotService';
+import { resetDriverHeadshotsMemo } from '../../src/hooks/useDriverHeadshots';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+// OpenF1 photos come from a fake list; the name matching is the real one.
+jest.mock('../../src/services/DriverHeadshotService', () => ({
+  __esModule: true,
+  ...jest.requireActual('../../src/services/DriverHeadshotService'),
+  getDriverHeadshots: jest.fn(),
+  getFallbackDriverMedia: jest.fn(),
+}));
 jest.mock('@expo/vector-icons', () => {
   const React = require('react');
   const { Text } = require('react-native');
@@ -20,8 +29,14 @@ const nav = { goBack: jest.fn(), addListener: jest.fn(() => jest.fn()) };
 function open(pilot = driver) {
   return render(<PerfilPilotoScreen route={{ params: { driver: pilot } }} navigation={nav} />);
 }
+const NO_PHOTOS = { byCode: {}, byNumber: {}, byLastName: {} };
+const OPENF1_PHOTO = 'https://media.example.test/ana-ensayo.png';
+
 beforeEach(async () => {
   await AsyncStorage.clear();
+  resetDriverHeadshotsMemo();
+  getDriverHeadshots.mockReset().mockResolvedValue(NO_PHOTOS);
+  getFallbackDriverMedia.mockReset().mockResolvedValue(null);
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.spyOn(Animated, 'timing').mockImplementation(jest.requireActual('react-native/Libraries/Animated/AnimatedMock').default.timing);
@@ -109,4 +124,23 @@ test('los datos del catálogo legado se identifican como demostración y conserv
   expect(screen.getByText('PERFIL DE DEMOSTRACIÓN — ESTADÍSTICAS SIMULADAS')).toBeTruthy();
   expect(screen.getByText('HISTORIAL DE DEMOSTRACIÓN — DATOS SIMULADOS')).toBeTruthy();
   expect(screen.getByText('Singapur')).toBeTruthy();
+});
+
+test('a current OpenF1 photo of the same driver replaces the photo received', async () => {
+  getDriverHeadshots.mockResolvedValue(buildHeadshotMaps([
+    { driver_number: 81, name_acronym: 'ENS', first_name: 'Ana', last_name: 'Ensayo', team_colour: '3671C6', headshot_url: OPENF1_PHOTO },
+  ]));
+  open();
+  await waitFor(() => expect(screen.getByLabelText('Foto de Ana Ensayo').props.source).toEqual({ uri: OPENF1_PHOTO }));
+  expect(getFallbackDriverMedia).not.toHaveBeenCalled();
+});
+
+test('a photo of another driver with the same number is not used', async () => {
+  getDriverHeadshots.mockResolvedValue(buildHeadshotMaps([
+    { driver_number: 81, name_acronym: 'OTR', first_name: 'Otro', last_name: 'Piloto', team_colour: '3671C6', headshot_url: OPENF1_PHOTO },
+  ]));
+  open();
+  await waitFor(() => expect(getFallbackDriverMedia).toHaveBeenCalledTimes(1));
+  await act(async () => {});
+  expect(screen.getByLabelText('Foto de Ana Ensayo').props.source).toEqual({ uri: driver.urlFoto });
 });

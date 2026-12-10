@@ -1,7 +1,9 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Colors } from '../theme/colors';
+import { Type, font } from '../theme/typography';
 import { Ionicons } from '@expo/vector-icons';
+import CountryFlag from './CountryFlag';
 
 export default function RaceCard({ race, onPress, onLivePress }) {
   const isLive = race.isLive === true || race.estado === 'En curso';
@@ -21,7 +23,17 @@ export default function RaceCard({ race, onPress, onLivePress }) {
     >
       <View style={styles.topRow}>
         <View style={styles.countryInfo}>
-          <Text style={styles.flag}>{race.flag || '🏁'}</Text>
+          {race.flag ? (
+            <Text style={styles.flag}>{race.flag || '🏁'}</Text>
+          ) : (
+            // Calendar data has no emoji flag: show the country's flag image, or 🏁 when unknown.
+            <CountryFlag
+              country={race.country || race.pais || race.circuito?.pais}
+              size={24}
+              style={styles.flagImage}
+              fallback={<Text style={styles.flag}>{race.flag || '🏁'}</Text>}
+            />
+          )}
           <View>
             <Text style={styles.country}>{race.country || race.pais || 'País no disponible'}</Text>
             <Text style={styles.round}>{race.round != null ? `ROUND ${race.round}` : 'Ronda no disponible'}</Text>
@@ -49,7 +61,7 @@ export default function RaceCard({ race, onPress, onLivePress }) {
 
       <View style={styles.footerRow}>
         <View style={styles.dateRow}>
-          <Ionicons name="calendar-outline" size={13} color={Colors.textSecondary} style={{ marginRight: 4 }} />
+          <Ionicons name="calendar-outline" size={13} color={Colors.textMuted} style={{ marginRight: 6 }} />
           <Text style={styles.dateText}>{race.dateRange || 'Fecha por confirmar'}</Text>
         </View>
         <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
@@ -61,98 +73,105 @@ export default function RaceCard({ race, onPress, onLivePress }) {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 12,
+    borderRadius: 15,
     padding: 14,
     marginHorizontal: 16,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
+  // Next race: dark red tint and red hairline (screen 14 highlighted round).
   cardNext: {
-    borderColor: Colors.primaryRed,
+    backgroundColor: Colors.heroTint,
+    borderColor: Colors.heroBorder,
   },
   cardLive: {
-    borderColor: Colors.accentCyan,
-    backgroundColor: '#111B22',
+    borderColor: Colors.liveBorder,
+    backgroundColor: Colors.backgroundCard,
   },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   countryInfo: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
+    marginRight: 10,
   },
   flag: {
     fontSize: 22,
-    marginRight: 8,
+    marginRight: 10,
+  },
+  flagImage: {
+    marginRight: 10,
   },
   country: {
+    ...Type.cardTitle,
     color: Colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
   },
   round: {
+    ...font('mono', 700),
     color: Colors.textMuted,
-    fontSize: 10,
-    fontWeight: '700',
+    fontSize: 12,
+    letterSpacing: 1.5,
+    marginTop: 1,
   },
+  // Primary action: white CTA with dark ink (screen 14 "ENTRAR AL LIVE").
   liveButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.primaryRed,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6,
+    backgroundColor: Colors.textPrimary,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 10,
   },
   pulseDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.primaryRed,
     marginRight: 6,
   },
   liveBtnText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '800',
+    ...font('archivo', 700),
+    color: Colors.background,
+    fontSize: 12,
+    letterSpacing: 0.7,
   },
   winnerBadge: {
-    backgroundColor: Colors.backgroundDark,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   winnerText: {
+    ...font('archivo', 700),
     color: Colors.accentYellow,
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 12,
   },
   upcomingBadge: {
-    backgroundColor: Colors.backgroundCardElevated,
-    paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 6,
   },
   upcomingText: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  raceName: {
-    color: Colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '800',
-    marginBottom: 2,
-  },
-  circuitName: {
+    ...font('mono', 600),
     color: Colors.textSecondary,
     fontSize: 12,
-    marginBottom: 10,
+  },
+  raceName: {
+    ...font('archivo', 800),
+    color: Colors.textPrimary,
+    fontSize: 18,
+    letterSpacing: -0.3,
+    marginBottom: 4,
+  },
+  circuitName: {
+    ...Type.monoMeta,
+    color: Colors.textSecondary,
+    marginBottom: 12,
   },
   footerRow: {
     flexDirection: 'row',
@@ -160,16 +179,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderTopWidth: 1,
     borderTopColor: Colors.divider,
-    paddingTop: 8,
+    paddingTop: 10,
   },
   dateRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   dateText: {
+    ...Type.monoMeta,
     color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500',
   },
 });
-

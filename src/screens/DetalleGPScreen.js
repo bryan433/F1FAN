@@ -1,11 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { Colors } from '../theme/colors';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { Colors, withAlpha } from '../theme/colors';
+import { font, Type } from '../theme/typography';
 import SessionCard from '../components/SessionCard';
 import OfflineBanner from '../components/OfflineBanner';
 import { Ionicons } from '@expo/vector-icons';
 import { isValidCalendarDate } from '../utils/timezone';
 import OpenF1Client from '../services/OpenF1Client';
+import { getTrackOutlineForRace } from '../services/TrackOutlineService';
+import CountryFlag from '../components/CountryFlag';
+import TrackOutline from '../components/TrackOutline';
+import { TRACK_CANVAS } from '../utils/trackGeometry';
+
+const OUTLINE_MAX_WIDTH = 280;
 
 const finished = session => ['Finalizado', 'Finalizada', 'Resultados disponibles'].includes(session?.estado);
 const positiveInteger = value => /^(?:[1-9]\d*)$/.test(String(value)) && Number.isSafeInteger(Number(value));
@@ -29,10 +36,35 @@ export default function DetalleGPScreen({ route, navigation }) {
   const [selectedSession, setSelectedSession] = useState(null);
   const [isFollowing, setIsFollowing] = useState(false);
   const [results, setResults] = useState({ session: null, loading: false, rows: [], error: null });
+  const [outline, setOutline] = useState({ status: 'idle' });
+  const { width: windowWidth } = useWindowDimensions();
 
   useEffect(() => {
     setSelectedSession(null);
     setIsFollowing(false);
+  }, [meeting]);
+
+  // Real circuit outline (OpenF1), requested once when the GP opens. Never blocks the screen.
+  useEffect(() => {
+    if (!meeting) {
+      setOutline({ status: 'idle' });
+      return undefined;
+    }
+    let active = true;
+    const place = meeting.circuito || {};
+    setOutline({ status: 'loading' });
+    Promise.resolve().then(() => getTrackOutlineForRace({
+      year: meeting.season ?? meeting.temporada,
+      circuitName: place.nombreCircuito,
+      locality: place.ciudad,
+      country: place.pais ?? meeting.pais,
+    })).catch(() => ({ disponible: false })).then(result => {
+      if (!active) return;
+      setOutline(result?.disponible === true && Array.isArray(result.points)
+        ? { status: 'ready', points: result.points, meetingYear: result.meetingYear }
+        : { status: 'unavailable' });
+    });
+    return () => { active = false; };
   }, [meeting]);
 
   useEffect(() => {
@@ -100,6 +132,10 @@ export default function DetalleGPScreen({ route, navigation }) {
     ['RÉCORD VUELTA', circuito.recordVuelta],
   ];
 
+  const outlineWidth = Math.max(0, Math.min(OUTLINE_MAX_WIDTH, Math.round(windowWidth - 72)));
+  const outlineHeight = Math.round((outlineWidth * TRACK_CANVAS.height) / TRACK_CANVAS.width);
+  const outlineReady = outline.status === 'ready';
+
   const handleSessionPress = session => {
     if (session.esLive === true || session.estado === 'En curso') {
       // Detalle es una pantalla del Stack; En Vivo pertenece a MainTabs.
@@ -115,10 +151,13 @@ export default function DetalleGPScreen({ route, navigation }) {
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Volver" style={styles.backButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={22} color={Colors.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.navTitle}>{meeting?.nombreCorto || meeting?.nombreOficial || meeting?.name || 'Gran Premio'}</Text>
+        <View style={styles.navTitleRow}>
+          {meeting ? <CountryFlag country={circuito.pais ?? meeting.pais} size={20} style={styles.navFlag} /> : null}
+          <Text style={styles.navTitle}>{meeting?.nombreCorto || meeting?.nombreOficial || meeting?.name || 'Gran Premio'}</Text>
+        </View>
         <TouchableOpacity accessibilityRole="button" disabled={!meeting} style={styles.followBtn} onPress={toggleFollow}>
-          <Ionicons name={isFollowing ? 'notifications' : 'notifications-outline'} size={18} color={isFollowing ? Colors.accentYellow : Colors.textPrimary} />
-          <Text style={[styles.followBtnText, isFollowing && { color: Colors.accentYellow }]}>
+          <Ionicons name={isFollowing ? 'notifications' : 'notifications-outline'} size={18} color={isFollowing ? Colors.star : Colors.textPrimary} />
+          <Text style={[styles.followBtnText, isFollowing && styles.followBtnTextActive]}>
             {isFollowing ? 'SIGUIENDO' : 'SEGUIR'}
           </Text>
         </TouchableOpacity>
@@ -128,37 +167,52 @@ export default function DetalleGPScreen({ route, navigation }) {
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         {!meeting ? (
           <View style={styles.statsCard}>
-            <Text style={styles.circuitTitle}>Información del Gran Premio no disponible</Text>
+            <Text style={styles.unavailableTitle}>Información del Gran Premio no disponible</Text>
             <Text style={styles.circuitLocation}>Selecciona un GP desde Inicio o Calendario.</Text>
           </View>
         ) : (
           <>
             <View style={styles.headerInfo}>
               <Text style={styles.circuitTitle}>{circuito.nombreCircuito || 'Circuito: información no disponible'}</Text>
-              <Text style={styles.circuitLocation}>{location || 'Ubicación: información no disponible'}</Text>
-              <Text style={styles.circuitLocation}>Temporada {season ?? 'Información no disponible'} • Ronda {meeting.round ?? 'Información no disponible'}</Text>
-              <Text style={styles.circuitLocation}>{raceDate}</Text>
-              <Text style={styles.circuitLocation}>{raceHour}</Text>
+              <Text style={styles.heroLocation}>{location || 'Ubicación: información no disponible'}</Text>
+              <Text style={styles.heroMeta}>Temporada {season ?? 'Información no disponible'} • Ronda {meeting.round ?? 'Información no disponible'}</Text>
+              <Text style={styles.heroMeta}>{raceDate}</Text>
+              <Text style={styles.heroMeta}>{raceHour}</Text>
+              {outlineReady && (
+                <TrackOutline
+                  points={outline.points}
+                  width={outlineWidth}
+                  height={outlineHeight}
+                  label={`Trazado del circuito según OpenF1 ${outline.meetingYear ?? ''}`.trim()}
+                  style={styles.heroOutline}
+                />
+              )}
             </View>
 
             <TouchableOpacity accessibilityRole="button" style={styles.arBanner} onPress={() => navigation.navigate('RealidadAumentada')} activeOpacity={0.8}>
-              <Ionicons name="cube" size={20} color="#000000" />
+              <Ionicons name="cube" size={20} color={Colors.accentCyan} />
               <Text style={styles.arBannerText}>VER DEMOSTRACIÓN EN REALIDAD AUMENTADA</Text>
             </TouchableOpacity>
-            <Text style={[styles.circuitLocation, { marginHorizontal: 16 }]}>La demostración no representa el circuito ni la telemetría de este GP.</Text>
+            <Text style={styles.arNote}>La demostración no representa el circuito ni la telemetría de este GP.</Text>
 
             <View style={styles.statsCard}>
               <Text style={styles.cardSectionTitle}>MAPA Y TELEMETRÍA</Text>
-              <Text style={styles.circuitLocation}>Mapa y telemetría no disponibles para este GP.</Text>
+              {outlineReady ? (
+                <Text style={styles.circuitLocation}>
+                  {`Trazado de referencia: OpenF1${outline.meetingYear ? ` ${outline.meetingYear}` : ''}. Telemetría no disponible para este GP.`}
+                </Text>
+              ) : (
+                <Text style={styles.circuitLocation}>Mapa y telemetría no disponibles para este GP.</Text>
+              )}
             </View>
 
-            <View style={styles.statsCard}>
+            <View style={styles.statsSection}>
               <Text style={styles.cardSectionTitle}>FICHA TÉCNICA DEL TRAZADO</Text>
               <View style={styles.statsGrid}>
                 {stats.map(([label, value]) => (
                   <View style={styles.statBox} key={label}>
-                    <Text style={styles.statVal}>{value || 'Información no disponible'}</Text>
                     <Text style={styles.statLbl}>{label}</Text>
+                    <Text style={styles.statVal}>{value || 'Información no disponible'}</Text>
                   </View>
                 ))}
               </View>
@@ -170,11 +224,11 @@ export default function DetalleGPScreen({ route, navigation }) {
             </View>
 
             <View style={styles.sessionsHeader}>
-              <Text style={styles.cardSectionTitle}>SESIONES DEL FIN DE SEMANA</Text>
+              <Text style={styles.sessionsTitle}>SESIONES DEL FIN DE SEMANA</Text>
               <Text style={styles.cltNotice}>HORA DE SANTIAGO</Text>
             </View>
             {sesiones.length === 0 && (
-              <Text style={[styles.circuitLocation, { marginHorizontal: 16 }]}>No hay sesiones publicadas para este GP.</Text>
+              <Text style={styles.emptyNote}>No hay sesiones publicadas para este GP.</Text>
             )}
             {sesiones.map((session, index) => (
               <SessionCard key={session.idSesion ?? index} session={session} onPress={() => handleSessionPress(session)} />
@@ -192,10 +246,10 @@ export default function DetalleGPScreen({ route, navigation }) {
                   </TouchableOpacity>
                 </View>
                 <View style={styles.resultsTableHead}>
-                  <Text style={[styles.thText, { width: 30 }]}>POS</Text>
-                  <Text style={[styles.thText, { flex: 1 }]}>PILOTO</Text>
-                  <Text style={[styles.thText, { width: 75, textAlign: 'right' }]}>TIEMPO</Text>
-                  <Text style={[styles.thText, { width: 65, textAlign: 'right' }]}>DIF</Text>
+                  <Text style={[styles.thText, styles.thPos]}>POS</Text>
+                  <Text style={[styles.thText, styles.thDriver]}>PILOTO</Text>
+                  <Text style={[styles.thText, styles.thTime]}>TIEMPO</Text>
+                  <Text style={[styles.thText, styles.thGap]}>DIF</Text>
                 </View>
                 {displayedResults.loading && <Text accessibilityRole="alert" style={styles.circuitLocation}>Consultando resultados publicados...</Text>}
                 {displayedResults.error && <Text accessibilityRole="alert" style={styles.circuitLocation}>Resultados no disponibles: {displayedResults.error}</Text>}
@@ -236,122 +290,195 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
+    paddingHorizontal: 8,
+    paddingTop: 8,
+    paddingBottom: 8,
     backgroundColor: Colors.background,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: Colors.hairline,
   },
   backButton: {
-    padding: 6,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navTitleRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  navFlag: {
+    marginLeft: 6,
   },
   navTitle: {
+    ...font('archivo', 800),
     flex: 1,
-    marginHorizontal: 8,
+    marginHorizontal: 6,
     color: Colors.textPrimary,
     fontSize: 16,
-    fontWeight: '800',
+    letterSpacing: -0.2,
   },
+  // Secondary pill (design: "★ SEGUIR").
   followBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.backgroundCardElevated,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    marginRight: 4,
+    borderRadius: 999,
+    backgroundColor: Colors.pillBackground,
+    borderWidth: 1,
+    borderColor: Colors.pillBorder,
   },
   followBtnText: {
+    ...Type.pill,
     color: Colors.textPrimary,
-    fontSize: 11,
-    fontWeight: '700',
-    marginLeft: 4,
+    letterSpacing: 1.2,
+    marginLeft: 6,
+  },
+  followBtnTextActive: {
+    color: Colors.star,
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 30,
+    paddingBottom: 33,
   },
+  // Hero (screen 11): circuit name over the dark red tint with the accent border.
   headerInfo: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 10,
+    marginHorizontal: 16,
+    marginTop: 14,
+    marginBottom: 4,
+    padding: 20,
+    borderRadius: 22,
+    backgroundColor: Colors.heroTint,
+    borderWidth: 1,
+    borderColor: Colors.heroBorder,
   },
   circuitTitle: {
+    ...Type.display,
     color: Colors.textPrimary,
-    fontSize: 22,
-    fontWeight: '900',
+    fontSize: 30,
+    lineHeight: 32,
+    marginBottom: 10,
+  },
+  heroLocation: {
+    ...Type.body,
+    color: Colors.textSecondary,
+    fontSize: 15,
+    marginBottom: 10,
+  },
+  heroMeta: {
+    ...Type.monoMeta,
+    color: Colors.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  heroOutline: {
+    alignSelf: 'center',
+    marginTop: 16,
+  },
+  unavailableTitle: {
+    ...font('archivo', 800),
+    color: Colors.textPrimary,
+    fontSize: 17,
+    letterSpacing: -0.2,
   },
   circuitLocation: {
+    ...Type.body,
     color: Colors.textSecondary,
-    fontSize: 13,
+    lineHeight: 20,
     marginTop: 4,
   },
+  // Highlight row: cyan-tinted surface for the AR demo entry (design: "VER EN AR").
   arBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.accentCyan,
+    minHeight: 52,
     marginHorizontal: 16,
-    marginVertical: 8,
+    marginTop: 10,
+    marginBottom: 6,
+    paddingHorizontal: 15,
     paddingVertical: 12,
-    borderRadius: 10,
-    gap: 8,
+    borderRadius: 15,
+    backgroundColor: withAlpha(Colors.accentCyan, 0.1),
+    borderWidth: 1,
+    borderColor: withAlpha(Colors.accentCyan, 0.35),
+    gap: 12,
   },
   arBannerText: {
-    color: '#000000',
-    fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 0.5,
+    ...font('archivo', 700),
+    flex: 1,
+    color: Colors.accentCyan,
+    fontSize: 13,
+    letterSpacing: 0.8,
+  },
+  arNote: {
+    ...Type.caption,
+    color: Colors.textMuted,
+    lineHeight: 17,
+    marginHorizontal: 16,
   },
   statsCard: {
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 12,
-    padding: 16,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 15,
     marginHorizontal: 16,
-    marginVertical: 8,
+    marginTop: 12,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   cardSectionTitle: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    marginBottom: 12,
+    ...Type.sectionHeader,
+    color: Colors.textMuted,
+    marginBottom: 8,
+  },
+  // Track facts: 2x2 surface tiles with a mono eyebrow over a mono value.
+  statsSection: {
+    marginHorizontal: 16,
+    marginTop: 22,
   },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    gap: 12,
+    rowGap: 9,
+    marginTop: 2,
   },
   statBox: {
-    width: '47%',
-    backgroundColor: Colors.backgroundDark,
-    padding: 12,
-    borderRadius: 8,
+    width: '48.6%',
+    backgroundColor: Colors.backgroundCard,
+    paddingVertical: 12,
+    paddingHorizontal: 13,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: Colors.hairline,
   },
   statVal: {
+    ...font('mono', 700),
     color: Colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: 18,
+    lineHeight: 22,
+    marginTop: 6,
   },
   statLbl: {
+    ...font('mono', 500),
     color: Colors.textMuted,
-    fontSize: 9,
-    fontWeight: '700',
-    marginTop: 4,
+    fontSize: 12,
+    letterSpacing: 1.1,
   },
   weatherCard: {
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 12,
-    padding: 14,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 15,
     marginHorizontal: 16,
-    marginBottom: 10,
+    marginTop: 12,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   weatherRow: {
     flexDirection: 'row',
@@ -363,114 +490,150 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   weatherText: {
+    ...font('archivo', 600),
     color: Colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 13,
   },
   sessionsHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 4,
+    marginTop: 24,
+    marginBottom: 10,
+    gap: 10,
+  },
+  sessionsTitle: {
+    ...Type.sectionHeader,
+    color: Colors.textMuted,
+    flexShrink: 1,
   },
   cltNotice: {
+    ...font('mono', 600),
     color: Colors.textMuted,
-    fontSize: 10,
-    fontWeight: '700',
+    fontSize: 12,
+    letterSpacing: 1,
   },
+  emptyNote: {
+    ...Type.body,
+    color: Colors.textSecondary,
+    lineHeight: 20,
+    marginHorizontal: 16,
+  },
+  // Results panel in the standings-table language (screen 08).
   resultsModalCard: {
-    backgroundColor: Colors.backgroundCardElevated,
-    borderRadius: 14,
+    backgroundColor: Colors.backgroundCard,
+    borderRadius: 15,
     marginHorizontal: 16,
     marginTop: 14,
-    padding: 16,
-    borderWidth: 1.5,
-    borderColor: Colors.accentCyan,
+    paddingTop: 8,
+    paddingBottom: 6,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: Colors.hairline,
   },
   resultsHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 12,
+    alignItems: 'center',
+    marginBottom: 4,
   },
   resultsTitle: {
+    ...font('archivo', 800),
     color: Colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '900',
-    letterSpacing: 0.5,
+    fontSize: 16,
+    letterSpacing: -0.2,
   },
   resultsSubtitle: {
-    color: Colors.accentCyan,
-    fontSize: 11,
-    marginTop: 2,
+    ...Type.monoMeta,
+    color: Colors.textMuted,
+    marginTop: 3,
   },
   closeResultsBtn: {
-    padding: 2,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -10,
   },
   resultsTableHead: {
     flexDirection: 'row',
-    backgroundColor: Colors.backgroundDark,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    marginBottom: 6,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.divider,
   },
   thText: {
+    ...font('mono', 600),
     color: Colors.textMuted,
-    fontSize: 10,
-    fontWeight: '800',
+    fontSize: 12,
+    letterSpacing: 1.2,
+  },
+  thPos: {
+    width: 30,
+  },
+  // Offsets the 3px team bar plus its margin so the header lines up with the driver names.
+  thDriver: {
+    flex: 1,
+    marginLeft: 11,
+  },
+  thTime: {
+    width: 78,
+    textAlign: 'right',
+  },
+  thGap: {
+    width: 70,
+    textAlign: 'right',
   },
   resultRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 10,
+    paddingVertical: 11,
     borderBottomWidth: 1,
     borderBottomColor: Colors.divider,
   },
   resultPos: {
+    ...font('mono', 700),
     width: 30,
-    color: Colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '800',
+    color: Colors.textPrimary,
+    fontSize: 16,
   },
+  // 3x26 team-color bar.
   teamDot: {
-    width: 4,
-    height: 24,
+    width: 3,
+    height: 26,
     borderRadius: 2,
     marginRight: 8,
   },
   pilotInfo: {
     flex: 1,
+    marginRight: 6,
   },
   resultDriver: {
+    ...font('archivo', 700),
     color: Colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '800',
+    fontSize: 15,
   },
   resultTeam: {
+    ...Type.caption,
     color: Colors.textMuted,
-    fontSize: 11,
+    marginTop: 2,
   },
   resultTime: {
-    width: 75,
+    ...font('mono', 600),
+    width: 78,
     textAlign: 'right',
     color: Colors.textPrimary,
     fontSize: 12,
-    fontWeight: '700',
   },
   resultGap: {
-    width: 65,
+    ...font('mono', 600),
+    width: 70,
     textAlign: 'right',
     color: Colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 12,
   },
   gapLeader: {
-    color: Colors.accentYellow,
-    fontWeight: '800',
+    ...font('mono', 700),
+    color: Colors.star,
   },
 });
-

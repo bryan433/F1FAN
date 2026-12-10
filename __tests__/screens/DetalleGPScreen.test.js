@@ -5,6 +5,7 @@ import {
   fireEvent,
 } from '@testing-library/react-native';
 import DetalleGPScreen from '../../src/screens/DetalleGPScreen';
+import { getTrackOutlineForRace } from '../../src/services/TrackOutlineService';
 import { adaptSeasonCalendar } from '../../src/services/JolpicaCalendarAdapter';
 import { calendarRace } from '../fixtures/calendar';
 
@@ -26,6 +27,12 @@ jest.mock('../../src/components/TrackMap', () => ({
 
 jest.mock('../../src/data/mockData', () => ({
   CURRENT_MEETING: null,
+}));
+
+// DetalleGP requests the circuit outline when it opens; it stays pending here (the outline
+// service reads AsyncStorage and OpenF1, covered by its own suite).
+jest.mock('../../src/services/TrackOutlineService', () => ({
+  getTrackOutlineForRace: jest.fn(() => new Promise(() => {})),
 }));
 
 // Datos controlados de prueba; no representan un GP real.
@@ -210,5 +217,42 @@ describe('DetalleGPScreen: calendario de Jolpica', () => {
     expect(screen.queryByText('El horario publicado no confirma el estado real de la sesión.')).toBeNull();
     expect(screen.queryByText('SIGUIENDO')).toBeNull();
     expect(screen.getByText('SEGUIR')).toBeTruthy();
+  });
+});
+
+describe('DetalleGPScreen: trazado del circuito', () => {
+  const hidden = { includeHiddenElements: true };
+  const points = [{ x: 10, y: 10 }, { x: 250, y: 10 }, { x: 250, y: 180 }, { x: 10, y: 180 }];
+
+  test('requests the outline with the circuit names and keeps the honest text while it loads', () => {
+    openDetail({ ...meeting, season: '2026' });
+    expect(getTrackOutlineForRace).toHaveBeenCalledWith({
+      year: '2026', circuitName: 'Circuito de prueba', locality: 'Ciudad de prueba', country: 'País de prueba',
+    });
+    expect(screen.getByText('Mapa y telemetría no disponibles para este GP.')).toBeTruthy();
+    expect(screen.queryByTestId('track-outline', hidden)).toBeNull();
+  });
+
+  test('shows the real outline in the hero with its source year when OpenF1 has it', async () => {
+    getTrackOutlineForRace.mockResolvedValueOnce({ disponible: true, points, meetingYear: 2025, meetingName: 'GP de prueba' });
+    openDetail({ ...meeting, season: '2026' });
+    expect(await screen.findByLabelText('Trazado del circuito según OpenF1 2025')).toBeTruthy();
+    expect(screen.getByText('Trazado de referencia: OpenF1 2025. Telemetría no disponible para este GP.')).toBeTruthy();
+    expect(screen.queryByText('Mapa y telemetría no disponibles para este GP.')).toBeNull();
+  });
+
+  test('without an outline keeps "Mapa y telemetría no disponibles"', async () => {
+    getTrackOutlineForRace.mockResolvedValueOnce({ disponible: false });
+    openDetail({ ...meeting, season: '2026' });
+    await screen.findByText('Mapa y telemetría no disponibles para este GP.');
+    await Promise.resolve();
+    expect(screen.queryByTestId('track-outline', hidden)).toBeNull();
+    expect(screen.getByText('Mapa y telemetría no disponibles para este GP.')).toBeTruthy();
+  });
+
+  test('shows the country flag beside the GP name when the country is known', () => {
+    openDetail({ ...meeting, circuito: { ...meeting.circuito, pais: 'Brasil' } });
+    expect(screen.getByTestId('country-flag', hidden).props.source.uri).toMatch(/\/br\.png$/);
+    expect(screen.getByText('GP de prueba')).toBeTruthy();
   });
 });

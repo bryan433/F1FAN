@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
+import { font } from '../theme/typography';
 
 export default function OfflineBanner({ visible = false, message = 'Modo sin conexión - Mostrando datos guardados en caché' }) {
   if (!visible) return null;
@@ -29,9 +30,10 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   text: {
+    ...font('archivo', 600),
     color: '#FFE28A',
     fontSize: 12,
-    fontWeight: '600',
+    flexShrink: 1,
   },
 });
 

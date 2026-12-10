@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
 import { Colors } from '../theme/colors';
+import { font } from '../theme/typography';
 import { MAX_TRACK_SEGMENTS, TRACK_CANVAS, esPuntoValido, samplePoints } from '../utils/trackGeometry';
 import { USE_NATIVE_DRIVER } from '../utils/motion';
 import useReduceMotion from '../hooks/useReduceMotion';
@@ -196,7 +197,7 @@ function TrazadoReal({ trazado, circuitName, isLive, markerLabel }) {
           <Text style={[styles.legendText, styles.realLegendText]}>Trazado real · OpenF1</Text>
         </View>
         <View style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: '#FFFFFF' }]} />
+          <View style={[styles.legendDot, { backgroundColor: Colors.textPrimary }]} />
           <Text style={[styles.legendText, styles.realLegendText]}>
             {markerLabel ? `Auto ${markerLabel} · animación simulada` : 'Animación simulada'}
           </Text>
@@ -246,13 +247,13 @@ function TrazadoDemo({ circuitName, isLive, isDemo }) {
           <Text style={styles.cornerText}>T14</Text>
         </View>
 
-        {/* Auto Líder (L. Norris - McLaren Orange #FF8000) */}
-        <View style={[styles.carMarker, { left: car2Pos.x - 7, top: car2Pos.y - 7, backgroundColor: '#FF8000' }]}>
+        {/* Auto Líder (L. Norris - McLaren) */}
+        <View style={[styles.carMarker, { left: car2Pos.x - 7, top: car2Pos.y - 7, backgroundColor: Colors.teams.mclaren }]}>
           <Text style={styles.carCode}>4</Text>
         </View>
 
-        {/* Auto de Russell (Mercedes Cyan #27F4D2 con aura de favorito) */}
-        <View style={[styles.carMarker, styles.favCar, { left: carPos.x - 9, top: carPos.y - 9, backgroundColor: '#27F4D2' }]}>
+        {/* Auto de Russell (Mercedes, con aura de favorito) */}
+        <View style={[styles.carMarker, styles.favCar, { left: carPos.x - 9, top: carPos.y - 9, backgroundColor: Colors.teams.mercedes }]}>
           <Text style={styles.carCodeFav}>63</Text>
         </View>
       </View>
@@ -260,15 +261,15 @@ function TrazadoDemo({ circuitName, isLive, isDemo }) {
       {/* Leyenda del Mapa */}
       <View style={styles.legendRow}>
         <View style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: '#FF8000' }]} />
+          <View style={[styles.legendDot, { backgroundColor: Colors.teams.mclaren }]} />
           <Text style={styles.legendText}>{isDemo ? 'NOR #4 (P1 DEMO)' : 'NOR #4 (P1)'}</Text>
         </View>
         <View style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: '#27F4D2' }]} />
+          <View style={[styles.legendDot, { backgroundColor: Colors.teams.mercedes }]} />
           <Text style={styles.legendText}>{isDemo ? 'RUS #63 (P3 DEMO)' : 'RUS #63 (P3 ★)'}</Text>
         </View>
         <View style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: '#E10600' }]} />
+          <View style={[styles.legendDot, { backgroundColor: Colors.primaryRed }]} />
           <Text style={styles.legendText}>{isDemo ? 'DRS DE EJEMPLO' : 'Zona DRS 1 & 2'}</Text>
         </View>
       </View>
@@ -278,13 +279,13 @@ function TrazadoDemo({ circuitName, isLive, isDemo }) {
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: Colors.backgroundDark,
+    backgroundColor: Colors.backgroundCard,
     borderRadius: 14,
     padding: 16,
     marginHorizontal: 16,
     marginVertical: 10,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   header: {
     flexDirection: 'row',
@@ -293,24 +294,25 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   trackName: {
+    ...font('mono', 700),
     color: Colors.textSecondary,
     fontSize: 11,
-    fontWeight: '800',
     letterSpacing: 0.8,
   },
   statusBadge: {
-    backgroundColor: 'rgba(225, 6, 0, 0.2)',
+    backgroundColor: 'rgba(255, 42, 0, 0.16)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 4,
   },
   statusText: {
+    ...font('mono', 700),
     color: Colors.primaryRed,
     fontSize: 10,
-    fontWeight: '800',
+    letterSpacing: 0.6,
   },
   demoBadge: {
-    backgroundColor: 'rgba(0, 210, 190, 0.15)',
+    backgroundColor: 'rgba(0, 215, 182, 0.14)',
   },
   demoText: {
     color: Colors.accentCyan,
@@ -324,7 +326,7 @@ const styles = StyleSheet.create({
   trackSegment: {
     position: 'absolute',
     height: 5,
-    backgroundColor: '#384050',
+    backgroundColor: Colors.mutedBar,
     borderRadius: 2.5,
   },
   cornerPin: {
@@ -335,9 +337,9 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   cornerText: {
+    ...font('mono', 700),
     color: Colors.textMuted,
     fontSize: 8,
-    fontWeight: '700',
   },
   carMarker: {
     position: 'absolute',
@@ -353,21 +355,24 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: '#FFFFFF',
+    borderColor: Colors.textPrimary,
     zIndex: 20,
   },
   carCode: {
-    color: '#000000',
+    ...font('mono', 700),
+    color: Colors.liveInk,
     fontSize: 8,
-    fontWeight: '900',
   },
   carCodeFav: {
-    color: '#000000',
+    ...font('mono', 700),
+    color: Colors.liveInk,
     fontSize: 8,
-    fontWeight: '900',
   },
   legendRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: 6,
+    columnGap: 10,
     justifyContent: 'space-between',
     borderTopWidth: 1,
     borderTopColor: Colors.divider,
@@ -385,9 +390,9 @@ const styles = StyleSheet.create({
     marginRight: 5,
   },
   legendText: {
+    ...font('archivo', 600),
     color: Colors.textSecondary,
     fontSize: 11,
-    fontWeight: '600',
   },
   // ---- Trazado real (OpenF1) ----
   realHeaderText: {
@@ -401,7 +406,7 @@ const styles = StyleSheet.create({
   realTrackSegment: {
     position: 'absolute',
     height: REAL_SEGMENT_THICKNESS,
-    backgroundColor: 'rgba(0, 210, 190, 0.75)',
+    backgroundColor: 'rgba(0, 215, 182, 0.75)',
     borderRadius: REAL_SEGMENT_THICKNESS / 2,
   },
   referenceMarker: {
@@ -412,7 +417,7 @@ const styles = StyleSheet.create({
     width: REFERENCE_MARKER_SIZE,
     height: REFERENCE_MARKER_SIZE,
     borderRadius: REFERENCE_MARKER_SIZE / 2,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.textPrimary,
     borderWidth: 3,
     borderColor: Colors.primaryRed,
     zIndex: 20,

@@ -10,6 +10,12 @@ import { driverStanding, secondDriverStanding, constructorStanding, standingsRes
 import { calendarRace } from '../fixtures/calendar';
 import { raceResponse } from '../fixtures/jolpica';
 
+// Photos, headlines and circuit outlines are secondary requests with their own suites. They are
+// stubbed so the HTTP counts below keep measuring calendar and standings traffic only.
+jest.mock('../../src/services/NewsService', () => require('../fixtures/secondaryServices').newsServiceMock());
+jest.mock('../../src/services/DriverHeadshotService', () => require('../fixtures/secondaryServices').headshotServiceMock());
+jest.mock('../../src/services/TrackOutlineService', () => require('../fixtures/secondaryServices').trackOutlineServiceMock());
+
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons', () => {
   const React = require('react');

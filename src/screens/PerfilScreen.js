@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, Modal, TextInput, ActivityIndicator } from 'react-native';
-import { Colors } from '../theme/colors';
+import { Colors, withAlpha } from '../theme/colors';
+import { font, Type } from '../theme/typography';
 import LocalStorageManager from '../storage/LocalStorageManager';
 import AuthService from '../services/AuthService';
 import { Ionicons } from '@expo/vector-icons';
@@ -149,7 +150,7 @@ export default function PerfilScreen({ navigation }) {
           <Ionicons name="arrow-back" size={22} color={Colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.navTitle}>Perfil & Ajustes</Text>
-        <View style={{ width: 40 }} />
+        <View style={{ width: 44 }} />
       </View>
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
@@ -182,10 +183,10 @@ export default function PerfilScreen({ navigation }) {
                 disabled={syncLoading}
               >
                 {syncLoading ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <ActivityIndicator size="small" color={Colors.background} />
                 ) : (
                   <>
-                    <Ionicons name="cloud-upload-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                    <Ionicons name="cloud-upload-outline" size={16} color={Colors.background} style={{ marginRight: 6 }} />
                     <Text style={styles.btnActionText}>Sincronizar Nube</Text>
                   </>
                 )}
@@ -203,7 +204,7 @@ export default function PerfilScreen({ navigation }) {
               style={styles.btnLoginModal}
               onPress={() => { setIsRegister(false); setModalVisible(true); }}
             >
-              <Ionicons name="cloud-outline" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
+              <Ionicons name="cloud-outline" size={18} color={Colors.background} style={{ marginRight: 8 }} />
               <Text style={styles.btnLoginModalText}>Iniciar Sesión / Cuenta en Supabase</Text>
             </TouchableOpacity>
           )}
@@ -262,8 +263,8 @@ export default function PerfilScreen({ navigation }) {
               accessibilityLabel="Modo Experto"
               value={settings.modoExperto}
               onValueChange={() => handleToggle('modoExperto')}
-              trackColor={{ false: Colors.backgroundDark, true: Colors.accentCyan }}
-              thumbColor="#FFFFFF"
+              trackColor={{ false: Colors.mutedBar, true: Colors.live }}
+              thumbColor={Colors.textPrimary}
             />
           </View>
 
@@ -277,8 +278,8 @@ export default function PerfilScreen({ navigation }) {
               accessibilityLabel="Evitar Spoilers"
               value={settings.evitarSpoilers}
               onValueChange={() => handleToggle('evitarSpoilers')}
-              trackColor={{ false: Colors.backgroundDark, true: Colors.accentCyan }}
-              thumbColor="#FFFFFF"
+              trackColor={{ false: Colors.mutedBar, true: Colors.live }}
+              thumbColor={Colors.textPrimary}
             />
           </View>
 
@@ -292,8 +293,8 @@ export default function PerfilScreen({ navigation }) {
               accessibilityLabel="Hora Local de Chile (CLT)"
               value={settings.horaChilenaActivada}
               onValueChange={() => handleToggle('horaChilenaActivada')}
-              trackColor={{ false: Colors.backgroundDark, true: Colors.accentGreen }}
-              thumbColor="#FFFFFF"
+              trackColor={{ false: Colors.mutedBar, true: Colors.live }}
+              thumbColor={Colors.textPrimary}
             />
           </View>
 
@@ -354,7 +355,7 @@ export default function PerfilScreen({ navigation }) {
                 <Ionicons
                   name="log-in-outline"
                   size={15}
-                  color={!isRegister ? Colors.primaryRed : Colors.textSecondary}
+                  color={!isRegister ? Colors.background : Colors.textSecondary}
                   style={{ marginRight: 6 }}
                 />
                 <Text style={[styles.modalSegmentText, !isRegister && styles.modalSegmentTextActive]}>
@@ -369,7 +370,7 @@ export default function PerfilScreen({ navigation }) {
                 <Ionicons
                   name="person-add-outline"
                   size={15}
-                  color={isRegister ? Colors.primaryRed : Colors.textSecondary}
+                  color={isRegister ? Colors.background : Colors.textSecondary}
                   style={{ marginRight: 6 }}
                 />
                 <Text style={[styles.modalSegmentText, isRegister && styles.modalSegmentTextActive]}>
@@ -425,13 +426,13 @@ export default function PerfilScreen({ navigation }) {
               activeOpacity={0.85}
             >
               {authLoading ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={Colors.background} />
               ) : (
                 <View style={styles.modalSubmitRow}>
                   <Text style={styles.modalSubmitButtonText}>
                     {isRegister ? 'Registrarme en Supabase' : 'Ingresar'}
                   </Text>
-                  <Ionicons name="arrow-forward" size={16} color="#FFFFFF" style={{ marginLeft: 6 }} />
+                  <Ionicons name="arrow-forward" size={16} color={Colors.background} style={{ marginLeft: 6 }} />
                 </View>
               )}
             </TouchableOpacity>
@@ -469,117 +470,127 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
+    paddingHorizontal: 8,
+    paddingTop: 8,
+    paddingBottom: 8,
     backgroundColor: Colors.background,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: Colors.hairline,
   },
   backButton: {
-    padding: 6,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   navTitle: {
+    ...font('archivo', 800),
+    flexShrink: 1,
+    textAlign: 'center',
     color: Colors.textPrimary,
     fontSize: 16,
-    fontWeight: '800',
+    letterSpacing: -0.2,
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 30,
+    paddingBottom: 33,
   },
+  // Profile header (screen 13): elevated surface with the avatar ring.
   profileCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.backgroundCard,
+    backgroundColor: Colors.backgroundCardElevated,
     padding: 18,
     marginHorizontal: 16,
     marginTop: 14,
-    borderRadius: 14,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   avatarLarge: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: Colors.backgroundCardElevated,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: Colors.surfaceHigh,
     borderWidth: 2,
     borderColor: Colors.accentCyan,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 16,
+    marginRight: 15,
   },
   avatarInitial: {
+    ...font('archivo', 800),
     color: Colors.textPrimary,
-    fontSize: 20,
-    fontWeight: '900',
+    fontSize: 22,
   },
   nameBlock: {
     flex: 1,
   },
   userName: {
+    ...font('archivo', 800),
     color: Colors.textPrimary,
     fontSize: 20,
-    fontWeight: '900',
+    letterSpacing: -0.3,
   },
   userTag: {
-    color: Colors.accentCyan,
-    fontSize: 12,
-    fontWeight: '700',
-    marginTop: 2,
+    ...Type.monoMeta,
+    color: Colors.textSecondary,
+    marginTop: 4,
   },
+  // Metric tiles: mono values over small Archivo labels.
   metricsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginHorizontal: 16,
-    marginTop: 10,
+    marginTop: 12,
     gap: 8,
   },
   metricItem: {
     flex: 1,
     backgroundColor: Colors.backgroundCard,
     paddingVertical: 12,
-    borderRadius: 10,
-    alignItems: 'center',
+    paddingHorizontal: 12,
+    borderRadius: 13,
+    alignItems: 'flex-start',
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   metricVal: {
+    ...font('mono', 700),
     color: Colors.textPrimary,
     fontSize: 22,
-    fontWeight: '900',
+    lineHeight: 26,
   },
   metricLbl: {
+    ...font('archivo', 600),
     color: Colors.textMuted,
-    fontSize: 8,
-    fontWeight: '800',
-    marginTop: 4,
+    fontSize: 12,
+    letterSpacing: 0.6,
+    marginTop: 5,
   },
   activityCard: {
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 14,
-    padding: 16,
+    borderRadius: 15,
+    paddingVertical: 14,
+    paddingHorizontal: 15,
     marginHorizontal: 16,
     marginTop: 12,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   cardHeading: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    marginBottom: 14,
+    ...Type.sectionHeader,
+    color: Colors.textMuted,
+    marginBottom: 12,
   },
   barsContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
-    height: 70,
-    paddingTop: 10,
+    height: 86,
+    paddingTop: 6,
   },
   barCol: {
     alignItems: 'center',
@@ -588,72 +599,75 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   barFill: {
-    width: 6,
-    borderRadius: 3,
+    width: 10,
+    borderRadius: 2,
   },
   barLabel: {
+    ...font('mono', 500),
     color: Colors.textMuted,
-    fontSize: 8,
+    fontSize: 12,
     marginTop: 6,
   },
   sectionHeader: {
     paddingHorizontal: 16,
-    marginTop: 18,
-    marginBottom: 8,
+    marginTop: 24,
+    marginBottom: 10,
   },
   sectionTitle: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    ...Type.sectionHeader,
+    color: Colors.textMuted,
   },
+  // Setting rows with switches (design: "AJUSTES").
   settingsCard: {
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 14,
+    borderRadius: 15,
     marginHorizontal: 16,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
+    overflow: 'hidden',
   },
   settingRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    minHeight: 60,
+    paddingHorizontal: 15,
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: Colors.divider,
   },
   settingInfo: {
     flex: 1,
-    marginRight: 10,
+    marginRight: 12,
   },
   settingName: {
+    ...Type.rowTitle,
     color: Colors.textPrimary,
     fontSize: 14,
-    fontWeight: '700',
   },
   settingDesc: {
-    color: Colors.textSecondary,
-    fontSize: 11,
+    ...Type.caption,
+    color: Colors.textMuted,
+    lineHeight: 16,
     marginTop: 2,
   },
   unitBadge: {
-    backgroundColor: Colors.backgroundDark,
-    paddingHorizontal: 10,
+    backgroundColor: Colors.pillBackground,
+    paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 6,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: Colors.accentCyan,
+    borderColor: Colors.pillBorder,
   },
   unitText: {
-    color: Colors.accentCyan,
-    fontSize: 12,
-    fontWeight: '800',
+    ...font('mono', 600),
+    color: Colors.textPrimary,
+    fontSize: 13,
   },
   statusBadgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 4,
+    marginTop: 6,
   },
   statusDot: {
     width: 7,
@@ -662,14 +676,14 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   statusText: {
+    ...Type.caption,
+    flexShrink: 1,
     color: Colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '600',
   },
   authActionContainer: {
     marginHorizontal: 16,
-    marginTop: 10,
-    marginBottom: 4,
+    marginTop: 12,
+    marginBottom: 2,
   },
   authButtonsRow: {
     flexDirection: 'row',
@@ -680,59 +694,62 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 44,
     paddingVertical: 10,
-    borderRadius: 8,
+    paddingHorizontal: 14,
+    borderRadius: 999,
   },
+  // Primary CTA: white with dark ink.
   btnSync: {
-    backgroundColor: '#1E40AF',
+    backgroundColor: Colors.textPrimary,
   },
   btnActionText: {
-    color: '#FFFFFF',
+    ...font('archivo', 700),
+    color: Colors.background,
     fontSize: 13,
-    fontWeight: '700',
   },
+  // Secondary pill.
   btnLogout: {
     flex: 0.45,
-    backgroundColor: Colors.backgroundCardElevated,
+    backgroundColor: Colors.pillBackground,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.pillBorder,
   },
   btnLogoutText: {
+    ...font('archivo', 600),
     color: Colors.textSecondary,
     fontSize: 13,
-    fontWeight: '600',
   },
   btnLoginModal: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.primaryRed,
+    minHeight: 48,
     paddingVertical: 12,
-    borderRadius: 10,
-    shadowColor: Colors.primaryRed,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 4,
+    paddingHorizontal: 18,
+    backgroundColor: Colors.textPrimary,
+    borderRadius: 999,
   },
   btnLoginModalText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 0.3,
+    ...font('archivo', 700),
+    flexShrink: 1,
+    color: Colors.background,
+    fontSize: 14,
+    letterSpacing: 0.2,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(5, 7, 10, 0.82)',
+    backgroundColor: withAlpha(Colors.background, 0.85),
     justifyContent: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
   },
+  // Login sheet: surface card with a hairline border, no shadow.
   modalContent: {
-    backgroundColor: Colors.backgroundCardElevated,
-    borderRadius: 20,
+    backgroundColor: Colors.backgroundCard,
+    borderRadius: 22,
     padding: 22,
-    borderWidth: 1.5,
-    borderColor: Colors.borderHighlight,
+    borderWidth: 1,
+    borderColor: Colors.hairline,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -741,148 +758,149 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 4,
-    backgroundColor: Colors.primaryRed,
+    height: 2,
+    backgroundColor: Colors.heroBorder,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 4,
-    marginBottom: 6,
+    marginTop: 2,
+    marginBottom: 8,
   },
   modalTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
   },
   modalCloudBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(225, 6, 0, 0.15)',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: withAlpha(Colors.primaryRed, 0.14),
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 10,
   },
   modalTitle: {
+    ...font('archivo', 800),
+    flexShrink: 1,
     color: Colors.textPrimary,
-    fontSize: 18,
-    fontWeight: '900',
-    letterSpacing: 0.3,
+    fontSize: 19,
+    letterSpacing: -0.3,
   },
   modalCloseButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: Colors.backgroundDark,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.pillBackground,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.pillBorder,
   },
   modalSubtitle: {
+    ...Type.body,
     color: Colors.textSecondary,
-    fontSize: 12,
-    marginBottom: 14,
-    lineHeight: 18,
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 16,
   },
+  // Segments: the active one is white with dark ink.
   modalSegmentContainer: {
     flexDirection: 'row',
-    backgroundColor: Colors.backgroundDark,
-    borderRadius: 10,
+    backgroundColor: Colors.background,
+    borderRadius: 13,
     padding: 3,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   modalSegmentTab: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 40,
     paddingVertical: 8,
-    borderRadius: 7,
+    borderRadius: 10,
   },
   modalSegmentTabActive: {
-    backgroundColor: Colors.backgroundCardElevated,
-    borderWidth: 1,
-    borderColor: Colors.borderHighlight,
+    backgroundColor: Colors.textPrimary,
   },
   modalSegmentText: {
+    ...font('archivo', 700),
     color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 13,
   },
   modalSegmentTextActive: {
-    color: Colors.textPrimary,
-    fontWeight: '800',
+    color: Colors.background,
   },
   modalInputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.backgroundDark,
-    borderRadius: 10,
-    paddingHorizontal: 12,
+    backgroundColor: Colors.background,
+    borderRadius: 13,
+    paddingHorizontal: 13,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
     marginBottom: 10,
-    height: 46,
+    height: 48,
   },
   modalInputIcon: {
     marginRight: 10,
   },
   modalInputField: {
+    ...font('archivo', 500),
     flex: 1,
     color: Colors.textPrimary,
-    fontSize: 13,
+    fontSize: 15,
     paddingVertical: 0,
   },
   modalSubmitButton: {
-    backgroundColor: Colors.primaryRed,
+    backgroundColor: Colors.textPrimary,
+    minHeight: 48,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 6,
-    shadowColor: Colors.primaryRed,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
-    elevation: 3,
+    marginTop: 8,
   },
   modalSubmitRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   modalSubmitButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
-    letterSpacing: 0.3,
+    ...font('archivo', 700),
+    color: Colors.background,
+    fontSize: 15,
+    letterSpacing: 0.2,
   },
   modalToggleLink: {
     alignItems: 'center',
-    marginTop: 12,
-    paddingVertical: 6,
+    justifyContent: 'center',
+    minHeight: 44,
+    marginTop: 8,
   },
   modalToggleLinkText: {
-    color: Colors.accentCyan,
-    fontSize: 12,
-    fontWeight: '700',
+    ...Type.sectionLink,
+    color: Colors.primaryRed,
+    fontSize: 13,
+    textAlign: 'center',
   },
   modalSecurityBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 10,
-    paddingTop: 10,
+    marginTop: 8,
+    paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: Colors.divider,
   },
   modalSecurityText: {
+    ...font('mono', 500),
+    flexShrink: 1,
     color: Colors.textMuted,
-    fontSize: 10,
-    fontWeight: '600',
+    fontSize: 12,
   },
 });
-

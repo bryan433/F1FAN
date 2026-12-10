@@ -1,12 +1,16 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert } from 'react-native';
-import { Colors } from '../theme/colors';
+import { Colors, withAlpha } from '../theme/colors';
+import { font, Type } from '../theme/typography';
 import Header from '../components/Header';
 import LocalStorageManager from '../storage/LocalStorageManager';
 import F1DataService from '../services/F1DataService';
 import AuthService from '../services/AuthService';
 import { resolveDriverFavorites, resolveTeamFavorites } from '../utils/favorites';
 import { Ionicons } from '@expo/vector-icons';
+import DriverPhoto from '../components/DriverPhoto';
+import useDriverHeadshots from '../hooks/useDriverHeadshots';
+import { findHeadshot } from '../services/DriverHeadshotService';
 
 export default function FavoritosScreen({ navigation }) {
   const [favoriteRecords, setFavoriteRecords] = useState([]);
@@ -131,6 +135,9 @@ export default function FavoritosScreen({ navigation }) {
   };
 
   const favoriteDrivers = resolveDriverFavorites(favoriteRecords, catalog.drivers);
+  // Photos need a code or last name to match; they are requested after the list loaded.
+  const canMatchPhoto = driver => Boolean(driver.current?.codigo || driver.current?.apellido);
+  const headshots = useDriverHeadshots(!loading && favoriteDrivers.some(canMatchPhoto));
   const favoriteTeamItems = resolveTeamFavorites(favoriteTeams, catalog.teams);
 
   return (
@@ -168,35 +175,52 @@ export default function FavoritosScreen({ navigation }) {
               <Text style={styles.syncSmallBtnText}>{syncing ? '...' : 'Sincronizar'}</Text>
             </TouchableOpacity>
           ) : (
-            <TouchableOpacity onPress={() => navigation.navigate('Perfil')}>
+            <TouchableOpacity style={styles.linkButton} onPress={() => navigation.navigate('Perfil')}>
               <Text style={styles.loginLinkText}>Conectar Nube</Text>
             </TouchableOpacity>
           )}
         </View>
 
-        {loading && <Text style={styles.favSub}>Cargando favoritos...</Text>}
-        {lookupWarning && <Text style={styles.favSub}>No se pudo actualizar la información de clasificación. Tus favoritos guardados se conservan.</Text>}
+        {loading && <Text style={styles.notice}>Cargando favoritos...</Text>}
+        {lookupWarning && <Text style={styles.notice}>No se pudo actualizar la información de clasificación. Tus favoritos guardados se conservan.</Text>}
         {/* SECCIÓN 1: PILOTOS FAVORITOS (Mockup 12) */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>PILOTOS FAVORITOS</Text>
-          <TouchableOpacity accessibilityLabel="Añadir piloto favorito" onPress={openStandings}>
+          <TouchableOpacity accessibilityLabel="Añadir piloto favorito" style={styles.headerActionBtn} onPress={openStandings}>
             <Text style={styles.headerAction}>+ Añadir</Text>
           </TouchableOpacity>
         </View>
 
-        {!loading && !favoriteDrivers.length && <Text style={styles.favSub}>No tienes pilotos favoritos guardados.</Text>}
+        {!loading && !favoriteDrivers.length && <Text style={styles.notice}>No tienes pilotos favoritos guardados.</Text>}
         {favoriteDrivers.map((driver) => (
-          <View key={driver.key} style={styles.favItemCard}>
+          <View key={driver.key} style={[styles.favItemCard, { borderColor: withAlpha(driver.color, 0.28) }]}>
+            <View pointerEvents="none" style={[styles.favTint, { backgroundColor: driver.color }]} />
             <View style={[styles.dorsalCircle, { backgroundColor: driver.color }]}>
               <Text style={styles.dorsalText}>{driver.number}</Text>
             </View>
+            {canMatchPhoto(driver) && (
+              <DriverPhoto
+                uri={findHeadshot(headshots, {
+                  code: driver.current.codigo,
+                  number: driver.current.numero,
+                  lastName: driver.current.apellido,
+                  firstName: driver.current.nombre,
+                })}
+                name={driver.name}
+                code={driver.current.codigo}
+                teamColor={driver.color}
+                size={40}
+                decorative
+                style={styles.favPhoto}
+              />
+            )}
             <View style={styles.favDetails}>
               <Text style={styles.favName}>{driver.name}</Text>
               <Text style={styles.favSub}>{driver.subtitle}</Text>
             </View>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Quitar piloto favorito ${driver.name}`}
               onPress={() => removeFavDriver(driver)} style={styles.starAction}>
-              <Ionicons name="star" size={20} color={Colors.accentYellow} />
+              <Ionicons name="star" size={20} color={Colors.star} />
             </TouchableOpacity>
           </View>
         ))}
@@ -204,16 +228,16 @@ export default function FavoritosScreen({ navigation }) {
         {/* SECCIÓN 2: ESCUDERÍAS FAVORITAS (Mockup 12) */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>ESCUDERÍAS FAVORITAS</Text>
-          <TouchableOpacity accessibilityLabel="Elegir escuderías favoritas" onPress={openStandings}>
+          <TouchableOpacity accessibilityLabel="Elegir escuderías favoritas" style={styles.headerActionBtn} onPress={openStandings}>
             <Text style={styles.headerAction}>+ Añadir</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.teamsChipRow}>
-          {teamsReadError && <Text accessibilityRole="alert" style={styles.favSub}>No se pudieron leer tus escuderías favoritas guardadas.</Text>}
-          {!loading && !teamsReadError && !favoriteTeamItems.length && <Text style={styles.favSub}>No tienes escuderías favoritas guardadas.</Text>}
+          {teamsReadError && <Text accessibilityRole="alert" style={styles.chipRowNotice}>No se pudieron leer tus escuderías favoritas guardadas.</Text>}
+          {!loading && !teamsReadError && !favoriteTeamItems.length && <Text style={styles.chipRowNotice}>No tienes escuderías favoritas guardadas.</Text>}
           {favoriteTeamItems.map((team) => (
-            <View key={team.id} style={[styles.teamChip, { borderColor: team.color }]}>
+            <View key={team.id} style={[styles.teamChip, { borderColor: withAlpha(team.color, 0.4) }]}>
               <View style={[styles.chipDot, { backgroundColor: team.color }]} />
               <Text style={styles.chipText}>{team.name}</Text>
               <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Quitar escudería favorita ${team.name}`}
@@ -232,8 +256,8 @@ export default function FavoritosScreen({ navigation }) {
         <View style={styles.alertsCard}>
           <View style={styles.alertRow}>
             <View style={styles.alertInfo}>
-              <Ionicons name="flag-outline" size={18} color={Colors.accentCyan} style={styles.alertIcon} />
-              <View>
+              <Ionicons name="flag-outline" size={18} color={Colors.textSecondary} style={styles.alertIcon} />
+              <View style={styles.alertTexts}>
                 <Text style={styles.alertTitle}>Mi piloto entra a boxes</Text>
                 <Text style={styles.alertDesc}>Aviso inmediato cuando cambie de compuesto</Text>
               </View>
@@ -243,15 +267,15 @@ export default function FavoritosScreen({ navigation }) {
               accessibilityLabel="Mi piloto entra a boxes"
               value={alerts.boxes}
               onValueChange={() => toggleAlert('boxes')}
-              trackColor={{ false: Colors.backgroundDark, true: Colors.accentCyan }}
-              thumbColor="#FFFFFF"
+              trackColor={{ false: Colors.mutedBar, true: Colors.live }}
+              thumbColor={Colors.textPrimary}
             />
           </View>
 
           <View style={styles.alertRow}>
             <View style={styles.alertInfo}>
-              <Ionicons name="radio-outline" size={18} color={Colors.accentOrange} style={styles.alertIcon} />
-              <View>
+              <Ionicons name="radio-outline" size={18} color={Colors.textSecondary} style={styles.alertIcon} />
+              <View style={styles.alertTexts}>
                 <Text style={styles.alertTitle}>Radio de mi piloto</Text>
                 <Text style={styles.alertDesc}>Mensajes de voz y transcripción del equipo</Text>
               </View>
@@ -261,15 +285,15 @@ export default function FavoritosScreen({ navigation }) {
               accessibilityLabel="Radio de mi piloto"
               value={alerts.radio}
               onValueChange={() => toggleAlert('radio')}
-              trackColor={{ false: Colors.backgroundDark, true: Colors.accentCyan }}
-              thumbColor="#FFFFFF"
+              trackColor={{ false: Colors.mutedBar, true: Colors.live }}
+              thumbColor={Colors.textPrimary}
             />
           </View>
 
           <View style={styles.alertRow}>
             <View style={styles.alertInfo}>
-              <Ionicons name="warning-outline" size={18} color={Colors.primaryRed} style={styles.alertIcon} />
-              <View>
+              <Ionicons name="warning-outline" size={18} color={Colors.textSecondary} style={styles.alertIcon} />
+              <View style={styles.alertTexts}>
                 <Text style={styles.alertTitle}>Bandera roja o Safety Car</Text>
                 <Text style={styles.alertDesc}>Incidentes mayores e interrupción de sesión</Text>
               </View>
@@ -279,15 +303,15 @@ export default function FavoritosScreen({ navigation }) {
               accessibilityLabel="Bandera roja o Safety Car"
               value={alerts.safetyCar}
               onValueChange={() => toggleAlert('safetyCar')}
-              trackColor={{ false: Colors.backgroundDark, true: Colors.accentCyan }}
-              thumbColor="#FFFFFF"
+              trackColor={{ false: Colors.mutedBar, true: Colors.live }}
+              thumbColor={Colors.textPrimary}
             />
           </View>
 
           <View style={[styles.alertRow, { borderBottomWidth: 0 }]}>
             <View style={styles.alertInfo}>
-              <Ionicons name="swap-vertical-outline" size={18} color={Colors.accentYellow} style={styles.alertIcon} />
-              <View>
+              <Ionicons name="swap-vertical-outline" size={18} color={Colors.textSecondary} style={styles.alertIcon} />
+              <View style={styles.alertTexts}>
                 <Text style={styles.alertTitle}>Cada cambio de líder</Text>
                 <Text style={styles.alertDesc}>Adelantamientos en el podio de carrera</Text>
               </View>
@@ -297,8 +321,8 @@ export default function FavoritosScreen({ navigation }) {
               accessibilityLabel="Cada cambio de líder"
               value={alerts.leaderChange}
               onValueChange={() => toggleAlert('leaderChange')}
-              trackColor={{ false: Colors.backgroundDark, true: Colors.accentCyan }}
-              thumbColor="#FFFFFF"
+              trackColor={{ false: Colors.mutedBar, true: Colors.live }}
+              thumbColor={Colors.textPrimary}
             />
           </View>
         </View>
@@ -318,7 +342,7 @@ const styles = StyleSheet.create({
   backButton: {
     width: 44,
     height: 44,
-    marginLeft: 10,
+    marginLeft: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -330,66 +354,100 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 30,
+    paddingBottom: 33,
   },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    minHeight: 44,
     paddingHorizontal: 16,
     marginTop: 18,
-    marginBottom: 10,
+    marginBottom: 6,
   },
   sectionTitle: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    ...Type.sectionHeader,
+    color: Colors.textMuted,
+    flexShrink: 1,
+  },
+  // Right-side link (design: "Editar"); the touch area stays 44pt tall.
+  headerActionBtn: {
+    minHeight: 44,
+    minWidth: 44,
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+    paddingLeft: 12,
   },
   headerAction: {
-    color: Colors.accentCyan,
-    fontSize: 12,
-    fontWeight: '700',
+    ...Type.sectionLink,
+    color: Colors.primaryRed,
+    fontSize: 13,
   },
+  // Highlight row (screen 12): surface washed with the team color, team-tinted border.
   favItemCard: {
-    backgroundColor: Colors.backgroundCard,
-    borderRadius: 12,
-    padding: 14,
-    marginHorizontal: 16,
-    marginBottom: 8,
     flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: Colors.backgroundCard,
+    borderRadius: 15,
+    paddingVertical: 12,
+    paddingLeft: 14,
+    paddingRight: 4,
+    marginHorizontal: 16,
+    marginBottom: 8,
     borderWidth: 1,
-    borderColor: Colors.border,
+    overflow: 'hidden',
+  },
+  favTint: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0.12,
   },
   dorsalCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
+    marginRight: 13,
   },
   dorsalText: {
-    color: '#000000',
-    fontSize: 15,
-    fontWeight: '900',
+    ...font('mono', 700),
+    color: Colors.liveInk,
+    fontSize: 17,
+  },
+  favPhoto: {
+    marginRight: 12,
   },
   favDetails: {
     flex: 1,
   },
   favName: {
+    ...font('archivo', 700),
     color: Colors.textPrimary,
     fontSize: 15,
-    fontWeight: '800',
   },
   favSub: {
+    ...Type.monoMeta,
+    color: Colors.textMuted,
+    marginTop: 3,
+  },
+  notice: {
+    ...Type.body,
     color: Colors.textSecondary,
-    fontSize: 11,
-    marginTop: 2,
+    lineHeight: 20,
+    marginHorizontal: 16,
+    marginTop: 8,
+  },
+  chipRowNotice: {
+    ...Type.body,
+    width: '100%',
+    color: Colors.textSecondary,
+    lineHeight: 20,
   },
   starAction: {
-    padding: 6,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   teamsChipRow: {
     flexDirection: 'row',
@@ -397,40 +455,43 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 16,
   },
+  // Team chip: pill with a 3px team bar.
   teamChip: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.backgroundCard,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
+    paddingLeft: 14,
+    borderRadius: 999,
     borderWidth: 1,
   },
   chipDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 3,
+    height: 14,
+    borderRadius: 2,
     marginRight: 8,
   },
   chipText: {
+    ...font('archivo', 600),
+    flexShrink: 1,
     color: Colors.textPrimary,
     fontSize: 13,
-    fontWeight: '700',
   },
+  // Setting rows (design: "AVISARME CUANDO…").
   alertsCard: {
     backgroundColor: Colors.backgroundCard,
-    borderRadius: 14,
+    borderRadius: 15,
     marginHorizontal: 16,
-    paddingVertical: 6,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
+    overflow: 'hidden',
   },
   alertRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    minHeight: 60,
+    paddingHorizontal: 15,
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: Colors.divider,
   },
@@ -438,18 +499,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    marginRight: 10,
   },
   alertIcon: {
     marginRight: 12,
   },
+  alertTexts: {
+    flex: 1,
+  },
   alertTitle: {
+    ...Type.rowTitle,
     color: Colors.textPrimary,
     fontSize: 14,
-    fontWeight: '700',
   },
   alertDesc: {
-    color: Colors.textSecondary,
-    fontSize: 11,
+    ...Type.caption,
+    color: Colors.textMuted,
+    lineHeight: 16,
     marginTop: 2,
   },
   cloudBanner: {
@@ -459,41 +525,49 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.backgroundCard,
     marginHorizontal: 16,
     marginTop: 10,
-    marginBottom: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 10,
+    marginBottom: 4,
+    minHeight: 54,
+    paddingLeft: 14,
+    paddingRight: 5,
+    paddingVertical: 4,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.hairline,
   },
   cloudBannerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    marginRight: 8,
   },
   cloudBannerText: {
+    ...font('archivo', 500),
+    flexShrink: 1,
     color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 13,
   },
+  // Secondary pill.
   syncSmallBtn: {
-    backgroundColor: Colors.backgroundCardElevated,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: Colors.pillBackground,
     borderWidth: 1,
-    borderColor: Colors.borderHighlight,
+    borderColor: Colors.pillBorder,
   },
   syncSmallBtnText: {
-    color: Colors.accentCyan,
-    fontSize: 11,
-    fontWeight: '700',
+    ...Type.pill,
+    color: Colors.textPrimary,
+  },
+  linkButton: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 9,
   },
   loginLinkText: {
-    color: Colors.accentCyan,
-    fontSize: 12,
-    fontWeight: '700',
-    paddingHorizontal: 4,
+    ...Type.sectionLink,
+    color: Colors.primaryRed,
+    fontSize: 13,
   },
 });
-

@@ -47,6 +47,9 @@ export function rutasPorDefecto() {
     '/drivers?session_key=7782': [pilotoOpenF1()],
     // Sesión por defecto de F1DataService.getLiveTiming (En Vivo).
     '/session_result?session_key=9157': [],
+    // Última sesión de OpenF1 para En Vivo (LatestSessionService): sin sesiones publicadas, la
+    // pantalla muestra el modo de demostración con su aviso, como antes de usar datos reales.
+    '/sessions?session_key=latest': [],
   };
 }
 

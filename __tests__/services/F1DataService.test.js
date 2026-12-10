@@ -362,7 +362,7 @@ describe('clasificaciones usadas por ClasificacionScreen', () => {
   });
 });
 
-describe('getLiveTiming todavía utilizado por LiveScreen', () => {
+describe('getLiveTiming (API heredada; LiveScreen ya usa LatestSessionService)', () => {
   beforeEach(() => {
     jest.spyOn(OpenF1Client, 'getSessionResults');
   });

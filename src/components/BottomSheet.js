@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, BackHandler, Dimensions, Easing, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
+import { font } from '../theme/typography';
 import PressableScale from './PressableScale';
 import useReduceMotion from '../hooks/useReduceMotion';
 import { SPRINGS, USE_NATIVE_DRIVER, rubberband, shouldDismissSheet } from '../utils/motion';
@@ -254,7 +255,7 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
-    backgroundColor: 'rgba(22, 25, 34, 0.98)',
+    backgroundColor: 'rgba(21, 21, 28, 0.98)',
     // Borde superior claro: la luz que atrapa el material.
     borderTopWidth: StyleSheet.hairlineWidth,
     borderLeftWidth: StyleSheet.hairlineWidth,
@@ -284,11 +285,11 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   titulo: {
+    ...font('archivo', 800),
     flex: 1,
     color: Colors.textPrimary,
     fontSize: 22,
     lineHeight: 27,
-    fontWeight: '800',
     letterSpacing: -0.4,
     paddingTop: 8,
     marginRight: 8,
