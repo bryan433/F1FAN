@@ -104,6 +104,38 @@ describe('OpenF1Client: filtros de comparación y vueltas', () => {
     expect(rutasDe(global.fetch)).toEqual(['/location?session_key=9472&driver_number=1', '/laps?session_key=9472&lap_number=2']);
   });
 
+  test('consulta clima y control de carrera filtrados por sesión', async () => {
+    global.fetch = openF1Server({ '/weather': [], '/race_control': [] });
+    await OpenF1Client.getWeather({ session_key: 9472 });
+    await OpenF1Client.getRaceControl({ session_key: 9472 });
+    expect(rutasDe(global.fetch)).toEqual([
+      '/weather?session_key=9472',
+      '/race_control?session_key=9472',
+    ]);
+  });
+
+  test('serializa solicitudes concurrentes para respetar el intervalo global', async () => {
+    Date.now.mockRestore();
+    OpenF1Client.minIntervalMs = 20;
+    OpenF1Client.lastRequestTimestamp = 0;
+    const server = openF1Server({ '/weather': [], '/race_control': [], '/laps': [] });
+    const requestTimes = [];
+    global.fetch = jest.fn(url => {
+      requestTimes.push(Date.now());
+      return server(url);
+    });
+
+    await Promise.all([
+      OpenF1Client.getWeather({ session_key: 9472 }),
+      OpenF1Client.getRaceControl({ session_key: 9472 }),
+      OpenF1Client.getLaps({ session_key: 9472 }),
+    ]);
+
+    expect(requestTimes).toHaveLength(3);
+    expect(requestTimes[1] - requestTimes[0]).toBeGreaterThanOrEqual(15);
+    expect(requestTimes[2] - requestTimes[1]).toBeGreaterThanOrEqual(15);
+  });
+
   test('un error HTTP conserva el código de estado para distinguir "sin resultados" (404)', async () => {
     global.fetch = jest.fn(async () => httpError(404));
     await expect(OpenF1Client.getLaps({ session_key: 1 })).rejects.toMatchObject({ message: 'OpenF1 Error HTTP 404', status: 404 });

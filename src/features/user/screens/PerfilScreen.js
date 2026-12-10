@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Modal, TextInput, ActivityIndicator } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
 import LocalStorageManager from '../../../core/storage/LocalStorageManager';
@@ -28,10 +28,10 @@ export default function PerfilScreen({ navigation }) {
     horaChilenaActivada: true,
   });
   const [user, setUser] = useState({
-    nombre: 'Aficionado F1',
+    nombre: '',
     email: null,
     isGuest: true,
-    tag: '@f1fan',
+    tag: '',
     carrerasVistas: 0,
     polesAcertadas: 0,
     aniosFan: 0
@@ -39,7 +39,7 @@ export default function PerfilScreen({ navigation }) {
   const [favoritesStats, setFavoritesStats] = useState({ drivers: 0, teams: 0 });
   const [watchedRaces, setWatchedRaces] = useState([]);
   const currentSeason = String(new Date().getFullYear());
-  const [totalRounds, setTotalRounds] = useState(24);
+  const [totalRounds, setTotalRounds] = useState(null);
 
   // Estado del modal de autenticación con Supabase
   const [modalVisible, setModalVisible] = useState(false);
@@ -55,19 +55,26 @@ export default function PerfilScreen({ navigation }) {
   const [editProfileVisible, setEditProfileVisible] = useState(false);
   const [editName, setEditName] = useState('');
   const [editTag, setEditTag] = useState('');
+  const mountedRef = useRef(true);
+  const loadRequestRef = useRef(0);
 
   const loadData = useCallback(async () => {
+    const reqId = ++loadRequestRef.current;
+    const isStale = () => !mountedRef.current || reqId !== loadRequestRef.current;
+
     const currentUser = await AuthService.getCurrentUser();
+    if (isStale()) return;
     if (currentUser) {
       setUser(prev => ({
         ...prev,
-        nombre: currentUser.nombre || prev.nombre,
+        nombre: currentUser.nombre || '',
         email: currentUser.email || null,
         isGuest: Boolean(currentUser.isGuest),
-        tag: currentUser.tag || prev.tag,
+        tag: currentUser.tag || '',
       }));
     }
     const saved = await LocalStorageManager.obtenerAjustes();
+    if (isStale()) return;
     if (saved) setSettings(saved);
     try {
       const [records, teams, watched, cachedCal] = await Promise.all([
@@ -76,22 +83,24 @@ export default function PerfilScreen({ navigation }) {
         LocalStorageManager.obtenerCarrerasVistas().catch(() => []),
         LocalStorageManager.obtenerEntradaCache?.(`jolpica_v1_calendar_${currentSeason}`).catch(() => null),
       ]);
+      if (isStale()) return;
       setFavoritesStats({
         drivers: Array.isArray(records) ? records.length : 0,
         teams: Array.isArray(teams) ? teams.length : 0
       });
       setWatchedRaces(Array.isArray(watched) ? watched : []);
-      if (Array.isArray(cachedCal?.data) && cachedCal.data.length > 0) {
-        setTotalRounds(cachedCal.data.length);
-      }
+      setTotalRounds(Array.isArray(cachedCal?.data) && cachedCal.data.length > 0 ? cachedCal.data.length : null);
     } catch {}
   }, [currentSeason]);
 
   useEffect(() => {
+    mountedRef.current = true;
     loadData();
     const unsubscribe = LocalStorageManager.suscribirFavoritos?.(loadData);
     const unsubscribeFocus = navigation.addListener?.('focus', loadData);
     return () => {
+      mountedRef.current = false;
+      loadRequestRef.current += 1;
       unsubscribe?.();
       unsubscribeFocus?.();
     };
@@ -107,6 +116,8 @@ export default function PerfilScreen({ navigation }) {
     }
     setAuthLoading(true);
     try {
+      let successTitle = 'Sesión iniciada';
+      let successMessage = 'Bienvenido a F1Fan.';
       if (isRegister) {
         const res = await AuthService.signUp(emailInput.trim(), passwordInput, nombreInput.trim() || undefined);
         if (res?.requiresConfirmation) {
@@ -114,10 +125,10 @@ export default function PerfilScreen({ navigation }) {
           showAlert('Revisa tu correo', 'Cuenta creada. Confirma tu correo electrónico antes de iniciar sesión.');
           return;
         }
-        showAlert('Cuenta creada', 'Te has registrado con éxito en Supabase.');
+        successTitle = 'Cuenta creada';
+        successMessage = 'Te has registrado con éxito en Supabase.';
       } else {
         await AuthService.login(emailInput.trim(), passwordInput);
-        showAlert('Sesión iniciada', 'Bienvenido a F1Fan.');
       }
       const updatedUser = await AuthService.getCurrentUser();
       if (updatedUser) {
@@ -130,6 +141,14 @@ export default function PerfilScreen({ navigation }) {
         }));
       }
       await loadData();
+      if (AuthService.profileSyncError) {
+        showAlert(
+          'Sesión iniciada; perfil pendiente',
+          `Tu sesión está activa, pero el perfil no se pudo sincronizar: ${AuthService.profileSyncError}`
+        );
+      } else {
+        showAlert(successTitle, successMessage);
+      }
       setModalVisible(false);
       setEmailInput('');
       setPasswordInput('');
@@ -148,9 +167,9 @@ export default function PerfilScreen({ navigation }) {
     await AuthService.logout();
     setUser(prev => ({
       ...prev,
-      nombre: 'Aficionado F1',
+      nombre: '',
       email: null,
-      tag: '@aficionadof1',
+      tag: '',
       isGuest: true
     }));
     showAlert('Sesión cerrada', 'Ahora estás en modo invitado local.');
@@ -178,9 +197,13 @@ export default function PerfilScreen({ navigation }) {
   const saveSetting = async (key, value) => {
     const previous = settings[key];
     setSettings(prev => ({ ...prev, [key]: value }));
-    if (await LocalStorageManager.guardarAjustes({ [key]: value })) {
-      AuthService.syncLocalChanges?.();
-      return;
+    try {
+      if (await LocalStorageManager.guardarAjustes({ [key]: value })) {
+        AuthService.syncLocalChanges?.();
+        return;
+      }
+    } catch (error) {
+      console.warn('[PerfilScreen] No se pudo guardar el ajuste:', error?.message || error);
     }
     setSettings(prev => ({ ...prev, [key]: previous }));
     showAlert('No se pudo guardar el ajuste', 'Se mantuvo el valor anterior. Inténtalo de nuevo.');
@@ -201,22 +224,42 @@ export default function PerfilScreen({ navigation }) {
       showAlert('Nombre requerido', 'Ingresa tu nombre o apodo.');
       return;
     }
-    const cleanTag = editTag.trim() ? `@${editTag.trim().replace(/^@/, '')}` : (user.tag || '@aficionadof1');
-    await LocalStorageManager.guardarPerfil({
+    const cleanTag = editTag.trim() ? `@${editTag.trim().replace(/^@/, '')}` : (user.tag || '');
+    const savedProfile = await LocalStorageManager.guardarPerfil({
       nombre: editName.trim(),
       tag: cleanTag,
     });
-    AuthService.updateProfileName?.(editName.trim()).catch(() => {});
+    if (!savedProfile) {
+      showAlert('No se pudo guardar el perfil', 'El perfil anterior se conserva. Inténtalo de nuevo.');
+      return;
+    }
+
+    let remoteProfileResult = null;
+    if (!user.isGuest) {
+      try {
+        remoteProfileResult = await AuthService.updateProfileName?.(editName.trim());
+      } catch (error) {
+        remoteProfileResult = { ok: false, error };
+      }
+    }
     setUser(prev => ({
       ...prev,
       nombre: editName.trim(),
       tag: cleanTag,
     }));
     setEditProfileVisible(false);
-    showAlert('Perfil actualizado', `Guardado como ${editName.trim()}.`);
+    if (remoteProfileResult && !remoteProfileResult.ok) {
+      const detail = remoteProfileResult.error?.message || remoteProfileResult.error || 'Error desconocido';
+      showAlert(
+        'Perfil guardado localmente',
+        `No se pudo sincronizar el nombre con Supabase: ${detail}`
+      );
+    } else {
+      showAlert('Perfil actualizado', `Guardado como ${editName.trim()}.`);
+    }
   };
 
-  const initials = (user.nombre || 'Fan')
+  const initials = (user.nombre || 'Usuario')
     .split(' ')
     .filter(Boolean)
     .slice(0, 2)
@@ -242,7 +285,7 @@ export default function PerfilScreen({ navigation }) {
           </View>
           <View style={styles.nameBlock}>
             <View style={styles.nameRow}>
-              <Text style={styles.userName}>{user.nombre}</Text>
+              <Text style={styles.userName}>{user.nombre || 'Sin nombre configurado'}</Text>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Editar nombre de aficionado"
@@ -254,7 +297,7 @@ export default function PerfilScreen({ navigation }) {
               </TouchableOpacity>
             </View>
             <Text style={styles.userTag}>
-              {user.email ? user.email : `${user.tag} • Modo Invitado`}
+              {user.email ? user.email : user.tag ? `${user.tag} • Modo Invitado` : 'Modo Invitado'}
             </Text>
             <View style={styles.statusBadgeRow}>
               <View style={[styles.statusDot, { backgroundColor: user.email ? Colors.accentGreen : Colors.accentYellow }]} />
@@ -330,31 +373,35 @@ export default function PerfilScreen({ navigation }) {
           <View style={styles.activityHeaderRow}>
             <Text style={styles.cardHeading}>PROGRESO EN EL CAMPEONATO {currentSeason}</Text>
             <Text style={styles.activityProgressText}>
-              {Array.from({ length: totalRounds }).filter((_, idx) => isRoundWatched(watchedRaces, idx + 1, currentSeason)).length} de {totalRounds} seguidas
+              {totalRounds == null
+                ? 'Calendario no disponible'
+                : `${Array.from({ length: totalRounds }).filter((_, idx) => isRoundWatched(watchedRaces, idx + 1, currentSeason)).length} de ${totalRounds} seguidas`}
             </Text>
           </View>
-          <View style={styles.barsContainer}>
-            {Array.from({ length: totalRounds }).map((_, i) => {
-              const roundNum = i + 1;
-              const isWatched = isRoundWatched(watchedRaces, roundNum, currentSeason);
-              return (
-                <View key={i} style={styles.barCol}>
-                  <View
-                    style={[
-                      styles.barFill,
-                      {
-                        height: isWatched ? '95%' : '35%',
-                        backgroundColor: isWatched ? Colors.accentCyan : Colors.borderHighlight
-                      }
-                    ]}
-                  />
-                  <Text style={[styles.barLabel, isWatched && { color: Colors.accentCyan, fontWeight: '800' }]}>
-                    {roundNum}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
+          {totalRounds == null ? null : (
+            <View style={styles.barsContainer}>
+              {Array.from({ length: totalRounds }).map((_, i) => {
+                const roundNum = i + 1;
+                const isWatched = isRoundWatched(watchedRaces, roundNum, currentSeason);
+                return (
+                  <View key={i} style={styles.barCol}>
+                    <View
+                      style={[
+                        styles.barFill,
+                        {
+                          height: isWatched ? '95%' : '35%',
+                          backgroundColor: isWatched ? Colors.accentCyan : Colors.borderHighlight
+                        }
+                      ]}
+                    />
+                    <Text style={[styles.barLabel, isWatched && { color: Colors.accentCyan, fontWeight: '800' }]}>
+                      {roundNum}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          )}
         </View>
 
         {/* Sección de Ajustes (Mockup 13) */}

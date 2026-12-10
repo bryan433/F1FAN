@@ -32,7 +32,7 @@ src/
 │   │   ├── Sesion.js                   # Modelo de sesión (Práctica, Clasificación, Carrera)
 │   │   └── index.js                    # Barrel export de modelos
 │   ├── services/                       # Acceso a datos, APIs y Supabase
-│   │   ├── F1DataService.js            # Fachada orquestadora con caché y resiliencia
+│   │   ├── F1DataService.js            # Fachada con datos de API y caché validada
 │   │   ├── OpenF1Client.js             # Cliente HTTP con rate-limiting para OpenF1
 │   │   ├── OpenF1TrackService.js       # Búsqueda de GPs OpenF1 y obtención de trazado real
 │   │   ├── JolpicaService.js           # Servicio para calendario, temporadas e historial
@@ -58,7 +58,7 @@ src/
 │   ├── home/                           # Módulo de Inicio y Hub Central
 │   │   ├── screens/
 │   │   │   ├── HomeScreen.js           # Pantalla principal con próximo GP y accesos rápidos
-│   │   │   ├── MasScreen.js            # Centro de control, noticias y accesos al sistema
+│   │   │   ├── MasScreen.js            # Centro de recursos y accesos al sistema
 │   │   │   └── HistorialWebScreen.js   # Consulta de historial por temporada para navegador
 │   │   └── index.js
 │   │
@@ -79,17 +79,17 @@ src/
 │   │   ├── screens/
 │   │   │   ├── ClasificacionScreen.js  # Tablas de posiciones oficiales con búsqueda
 │   │   │   ├── ComparadorScreen.js     # Cara a cara (Head-to-head) entre dos pilotos
-│   │   │   └── PerfilPilotoScreen.js   # Perfil de piloto con métricas y botón de favorito
+│   │   │   └── PerfilPilotoScreen.js   # Perfil según clasificación actual y botón de favorito
 │   │   └── index.js
 │   │
-│   ├── telemetry/                      # Módulo de Telemetría en Vivo y RA
+│   ├── telemetry/                      # Resultados y geometría de sesiones disponibles
 │   │   ├── components/
-│   │   │   ├── TelemetryWidget.js      # Tacómetro, velocímetro, marchas y pedales
-│   │   │   └── TrackMap.js             # Mapa vectorial interactivo y trazado real OpenF1
+│   │   │   ├── TelemetryWidget.js      # Indicadores que requieren métricas disponibles
+│   │   │   └── TrackMap.js             # Geometría real de circuito OpenF1
 │   │   ├── screens/
-│   │   │   ├── LiveScreen.js           # Pantalla de carrera en vivo (timing, mapa, radio)
-│   │   │   ├── ARScreen.js             # Experiencia de Realidad Aumentada 3D del circuito
-│   │   │   └── BuscarCarreraScreen.js  # Buscador OpenF1 por temporada para trazado real AR
+│   │   │   ├── LiveScreen.js           # Últimos resultados publicados; vacíos explícitos
+│   │   │   ├── ARScreen.js             # Visualización 2D; no simula cámara ni posiciones
+│   │   │   └── BuscarCarreraScreen.js  # Buscador OpenF1 por temporada para consultar geometría
 │   │   └── index.js
 │   │
 │   ├── user/                           # Módulo de Aficionado y Preferencias
@@ -105,12 +105,13 @@ src/
 │   ├── BottomTabNavigator.js           # Barra inferior con las 5 pestañas principales
 │   └── index.js
 │
-├── data/                               # Catálogos estáticos y Mocks de respaldo
-│   ├── mockData.js                     # Datos de alta fidelidad para modo offline
-│   └── teamsAndDrivers.js              # Información de escuderías y colores oficiales
-│
 └── index.js                            # Punto de exportación superior del frontend
 ```
+
+Los datos deportivos se consultan desde Jolpica/OpenF1 y se reutilizan desde cachés
+validadas cuando corresponde. No hay un catálogo deportivo de demostración en producción:
+si la fuente no entrega un dato, la interfaz lo marca como no disponible. Las noticias,
+telemetría actual, radio y realidad aumentada no están integradas y no se simulan.
 
 ---
 

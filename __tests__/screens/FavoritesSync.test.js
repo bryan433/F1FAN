@@ -167,16 +167,16 @@ test('las escuderías seleccionadas en Clasificación se muestran en Favoritos y
 test('conserva equipos guardados, elimina el último y no los repone al recargar', async () => {
   await AsyncStorage.setItem(teamKey, '["mercedes","mclaren"]');
   const first = await favorites();
-  expect(screen.getByText('Mercedes')).toBeTruthy();
-  expect(screen.getByText('McLaren')).toBeTruthy();
-  fireEvent.press(screen.getByLabelText('Quitar escudería favorita Mercedes'));
-  await waitFor(() => expect(screen.queryByText('Mercedes')).toBeNull());
-  fireEvent.press(screen.getByLabelText('Quitar escudería favorita McLaren'));
+  expect(screen.getByText('Escudería guardada (mercedes)')).toBeTruthy();
+  expect(screen.getByText('Escudería guardada (mclaren)')).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Quitar escudería favorita Escudería guardada (mercedes)'));
+  await waitFor(() => expect(screen.queryByText('Escudería guardada (mercedes)')).toBeNull());
+  fireEvent.press(screen.getByLabelText('Quitar escudería favorita Escudería guardada (mclaren)'));
   await screen.findByText('No tienes escuderías favoritas guardadas.');
   first.unmount();
   await favorites();
-  expect(screen.queryByText('Mercedes')).toBeNull();
-  expect(screen.queryByText('McLaren')).toBeNull();
+  expect(screen.queryByText('Escudería guardada (mercedes)')).toBeNull();
+  expect(screen.queryByText('Escudería guardada (mclaren)')).toBeNull();
   expect(await AsyncStorage.getItem(teamKey)).toBe('[]');
 });
 
@@ -217,7 +217,7 @@ test('una preferencia cambiada durante la carga de la tabla prevalece sobre el e
   expect(screen.getByText('Bruno Ensayo')).toBeTruthy();
 });
 
-test.each([false, true])('conserva la identidad de Verstappen al cambiar de número; metadata guardada: %s', async withIdentity => {
+test.each([false, true])('no confunde el dorsal antiguo sin identidad estable; metadata guardada: %s', async withIdentity => {
   const max = secondDriverStanding({ Driver: { driverId: 'max_verstappen', permanentNumber: '33', code: 'VER', givenName: 'Max', familyName: 'Verstappen' } });
   global.fetch = mockStandingsFetch({ drivers: [driverStanding(), max] });
   if (withIdentity) {
@@ -226,10 +226,15 @@ test.each([false, true])('conserva la identidad de Verstappen al cambiar de núm
   } else await AsyncStorage.setItem(driverKey, '1');
   const classification = render(<ClasificacionScreen navigation={navigation()} />);
   await screen.findByText('M. VERSTAPPEN');
-  fireEvent.press(screen.getAllByTestId('icon-star')[1]);
-  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Favorito eliminado', expect.stringContaining('Max Verstappen')));
-  await waitFor(() => expect(classification.queryAllByTestId('icon-star')).toHaveLength(0));
-  expect(await AsyncStorage.getItem(collectionKey)).toBe('[]');
+  if (withIdentity) {
+    fireEvent.press(screen.getAllByTestId('icon-star')[1]);
+    await waitFor(() => expect(Alert.alert).toHaveBeenLastCalledWith('Favorito eliminado', expect.stringContaining('Max Verstappen')));
+    await waitFor(() => expect(classification.queryAllByTestId('icon-star')).toHaveLength(0));
+    expect(await AsyncStorage.getItem(collectionKey)).toBe('[]');
+  } else {
+    expect(classification.queryAllByTestId('icon-star')).toHaveLength(0);
+    expect(await LocalStorageManager.obtenerFavoritos()).toEqual([1]);
+  }
 });
 
 test('la flecha accesible de Favoritos vuelve una vez si hay historial y conserva las preferencias', async () => {

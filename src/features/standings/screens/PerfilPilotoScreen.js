@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
 import LocalStorageManager from '../../../core/storage/LocalStorageManager';
@@ -6,19 +6,16 @@ import AuthService from '../../../core/services/AuthService';
 import { resolveDriverFavorites } from '../../../core/utils/favorites';
 import { showAlert } from '../../../core/utils/alert';
 import { Ionicons } from '@expo/vector-icons';
-import { DRIVERS } from '../../../data/teamsAndDrivers';
+import F1DataService from '../../../core/services/F1DataService';
 
 export default function PerfilPilotoScreen({ route, navigation }) {
   const driverParam = route?.params?.driver;
   const driverId = route?.params?.driverId ?? driverParam?.idPiloto ?? driverParam?.driverId;
 
-  // Sin parámetros no se inventa un piloto: driver queda en null y se muestra un estado neutro.
-  const driver = useMemo(() => {
-    if (driverParam) return driverParam;
-    if (driverId == null || !String(driverId).trim()) return null;
-    return DRIVERS.find(d => String(d.idPiloto) === String(driverId))
-      || { idPiloto: driverId, nombre: 'Piloto', apellido: String(driverId) };
-  }, [driverParam, driverId]);
+  const [fetchedDriver, setFetchedDriver] = useState(null);
+  const [driverLoading, setDriverLoading] = useState(!driverParam && driverId != null);
+  const [driverError, setDriverError] = useState(false);
+  const driver = driverParam || fetchedDriver;
   const [isFavorite, setIsFavorite] = useState(false);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
@@ -26,6 +23,28 @@ export default function PerfilPilotoScreen({ route, navigation }) {
   const mounted = useRef(false);
   const identity = driver?.driverId ?? driver?.idPiloto;
   const isChampionship = driver?.source === 'jolpica';
+
+  useEffect(() => {
+    if (driverParam || driverId == null || !String(driverId).trim()) {
+      setDriverLoading(false);
+      return undefined;
+    }
+    let active = true;
+    setFetchedDriver(null);
+    setDriverLoading(true);
+    setDriverError(false);
+    F1DataService.getDriverById(driverId)
+      .then(result => {
+        if (active) setFetchedDriver(result);
+      })
+      .catch(() => {
+        if (active) setDriverError(true);
+      })
+      .finally(() => {
+        if (active) setDriverLoading(false);
+      });
+    return () => { active = false; };
+  }, [driverParam, driverId]);
 
   useEffect(() => {
     mounted.current = true;
@@ -74,14 +93,6 @@ export default function PerfilPilotoScreen({ route, navigation }) {
     }
   };
 
-  const raceHistory = [
-    { gp: 'Singapur', pos: 'FP2', status: 'En curso', points: '-' },
-    { gp: 'Países Bajos', pos: 'P3', status: 'Finalizado', points: '+15' },
-    { gp: 'Hungría', pos: 'P5', status: 'Finalizado', points: '+10' },
-    { gp: 'Bélgica', pos: 'P17', status: 'Finalizado', points: '+0' },
-    { gp: 'Gran Bretaña', pos: 'P1', status: 'Finalizado', points: '+25' },
-  ];
-
   // Barra superior de navegación (compartida con el estado "piloto no disponible")
   const navBar = (
     <View style={styles.navBar}>
@@ -113,8 +124,16 @@ export default function PerfilPilotoScreen({ route, navigation }) {
       <View style={styles.container}>
         {navBar}
         <View style={styles.unavailableCard}>
-          <Text style={styles.unavailableTitle}>Piloto no disponible</Text>
-          <Text style={styles.unavailableText}>Selecciona un piloto desde Clasificación o Favoritos.</Text>
+          <Text style={styles.unavailableTitle}>
+            {driverLoading ? 'Cargando piloto…' : driverError ? 'No se pudo consultar el piloto' : 'Piloto no disponible'}
+          </Text>
+          <Text accessibilityRole={driverError ? 'alert' : undefined} style={styles.unavailableText}>
+            {driverLoading
+              ? 'Buscando información actual en la clasificación.'
+              : driverError
+                ? 'No se pudo cargar la clasificación. Inténtalo de nuevo desde Tablas.'
+                : 'No hay información actual para este identificador. Selecciona un piloto desde Clasificación.'}
+          </Text>
         </View>
       </View>
     );
@@ -125,8 +144,6 @@ export default function PerfilPilotoScreen({ route, navigation }) {
       {navBar}
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
-        {!isChampionship && <Text style={[styles.sectionHeader, { margin: 16 }]}>PERFIL DE DEMOSTRACIÓN — ESTADÍSTICAS SIMULADAS</Text>}
-        {/* Banner Hero del Piloto con color de escudería */}
         <View style={[styles.heroCard, { borderColor: driver.colorHex || Colors.accentCyan }]}>
           <View style={styles.heroTop}>
             <View style={styles.heroLeftBlock}>
@@ -143,15 +160,14 @@ export default function PerfilPilotoScreen({ route, navigation }) {
               ) : null}
             </View>
             <View style={styles.countryBadge}>
-              <Text style={styles.countryFlag}>{driver.bandera || '🏁'}</Text>
-              <Text style={styles.countryName}>{driver.pais}</Text>
+              {driver.bandera ? <Text style={styles.countryFlag}>{driver.bandera}</Text> : null}
+              <Text style={styles.countryName}>{driver.pais || 'País no disponible'}</Text>
             </View>
           </View>
 
           <Text style={styles.driverName}>{driver.nombre} {driver.apellido ? driver.apellido.toUpperCase() : ''}</Text>
           <Text style={styles.teamTitle}>{driver.nombreEscuderia || driver.teamName}</Text>
 
-          {/* Botón interactivo de Favorito según Mockup 10 */}
           <TouchableOpacity
             accessibilityRole="button"
             disabled={saving}
@@ -171,9 +187,10 @@ export default function PerfilPilotoScreen({ route, navigation }) {
           </TouchableOpacity>
         </View>
 
-        {/* Estadísticas de la Temporada (Mockup 10) */}
         <View style={styles.statsSection}>
-          <Text style={styles.sectionHeader}>{isChampionship ? `RENDIMIENTO EN EL CAMPEONATO ${driver.season ?? '—'}` : 'RENDIMIENTO DE DEMOSTRACIÓN'}</Text>
+          <Text style={styles.sectionHeader}>
+            {isChampionship ? `CAMPEONATO ${driver.season ?? '—'}` : 'INFORMACIÓN DEL PILOTO'}
+          </Text>
           <View style={styles.statsRow}>
             <View style={styles.statBox}>
               <Text style={styles.statValue}>{driver.posicionCampeonato != null ? `P${driver.posicionCampeonato}` : 'No disponible'}</Text>
@@ -184,34 +201,15 @@ export default function PerfilPilotoScreen({ route, navigation }) {
               <Text style={styles.statLabel}>PUNTOS</Text>
             </View>
             <View style={styles.statBox}>
-              <Text style={styles.statValue}>{driver.podios ?? 'No disponible'}</Text>
-              <Text style={styles.statLabel}>PODIOS</Text>
-            </View>
-            <View style={styles.statBox}>
               <Text style={styles.statValue}>{driver.victorias ?? 'No disponible'}</Text>
               <Text style={styles.statLabel}>VICTORIAS</Text>
             </View>
           </View>
         </View>
 
-        {/* Historial de Carreras (Mockup 10) */}
         <View style={styles.historySection}>
-          <Text style={styles.sectionHeader}>{isChampionship ? 'HISTORIAL RECIENTE DE CARRERAS' : 'HISTORIAL DE DEMOSTRACIÓN — DATOS SIMULADOS'}</Text>
-          {isChampionship && <Text style={styles.raceStatus}>Historial reciente no disponible en esta clasificación.</Text>}
-          {!isChampionship && raceHistory.map((race, index) => (
-            <View key={index} style={styles.historyRow}>
-              <View style={styles.raceInfo}>
-                <Text style={styles.raceGp}>{race.gp}</Text>
-                <Text style={styles.raceStatus}>{race.status}</Text>
-              </View>
-              <View style={styles.raceResult}>
-                <Text style={[styles.racePos, race.pos === 'P1' && { color: Colors.accentYellow }]}>
-                  {race.pos}
-                </Text>
-                <Text style={styles.racePoints}>{race.points} pts</Text>
-              </View>
-            </View>
-          ))}
+          <Text style={styles.sectionHeader}>HISTORIAL INDIVIDUAL</Text>
+          <Text style={styles.raceStatus}>El historial individual no está disponible en la fuente conectada.</Text>
         </View>
       </ScrollView>
     </View>

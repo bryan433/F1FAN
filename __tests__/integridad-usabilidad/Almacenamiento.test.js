@@ -119,7 +119,7 @@ describe('JSON corrupto en cada clave', () => {
   ])('%s con JSON corrupto: el guardado parcial persiste un objeto completo y válido', async (_nombre, clave, metodo, cambio, esperado) => {
     await AsyncStorage.setItem(clave, '{roto');
     expect(await LocalStorageManager[metodo](cambio)).toEqual(esperado);
-    expect(await leerJSON(clave)).toEqual(esperado);
+    expect(await leerJSON(clave)).toEqual(_nombre === 'ajustes' ? { ...esperado, updatedAt: T0 } : esperado);
   });
 });
 

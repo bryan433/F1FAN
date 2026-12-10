@@ -1,16 +1,35 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StyleSheet, View } from 'react-native';
 import AppNavigator from './src/navigation/AppNavigator';
 import AlertModalHost from './src/core/components/AlertModal';
 import ErrorBoundary from './src/core/components/ErrorBoundary';
+import LoadingScreen from './src/core/components/LoadingScreen';
 import AuthService from './src/core/services/AuthService';
 import { Colors } from './src/core/theme/colors';
 
+const SESSION_HYDRATION_TIMEOUT_MS = 4000;
+
 export default function App() {
+  const [sessionReady, setSessionReady] = useState(false);
+
   useEffect(() => {
-    AuthService.getCurrentUser().catch(() => {});
+    let active = true;
+    const timeoutId = setTimeout(() => {
+      if (active) setSessionReady(true);
+    }, SESSION_HYDRATION_TIMEOUT_MS);
+
+    AuthService.getCurrentUser()
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(timeoutId);
+        if (active) setSessionReady(true);
+      });
+    return () => {
+      active = false;
+      clearTimeout(timeoutId);
+    };
   }, []);
 
   return (
@@ -20,7 +39,7 @@ export default function App() {
         <SafeAreaView style={styles.safeArea} edges={['top']}>
           {/* Un fallo de render en una pantalla no desmonta toda la aplicación. */}
           <ErrorBoundary>
-            <AppNavigator />
+            {sessionReady ? <AppNavigator /> : <LoadingScreen message="Recuperando sesión..." />}
           </ErrorBoundary>
           <AlertModalHost />
         </SafeAreaView>

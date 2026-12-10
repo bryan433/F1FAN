@@ -112,14 +112,14 @@ describe('Fallos de red y de contenido por pantalla', () => {
     expect(await screen.findByText('Piloto de ensayo')).toBeTruthy();
   });
 
-  test.each(MODOS_FALLO)('En Vivo ante %s: mantiene la advertencia de demostración y no afirma mostrar una caché', async (_modo, falla) => {
+  test.each(MODOS_FALLO)('En Vivo ante %s: no muestra una torre ficticia ni afirma disponer de datos', async (_modo, falla) => {
     global.fetch = jest.fn(falla);
     render(<LiveScreen navigation={navegacionFalsa()} />);
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
     await vaciarMicrotareas();
-    expect(screen.getByText(/^DATOS DE DEMOSTRACIÓN: tiempos, posiciones, telemetría y radio simulados/)).toBeTruthy();
-    expect(screen.getByText('DEMOSTRACIÓN • MARINA BAY')).toBeTruthy();
-    expect(screen.queryByText(/Modo sin conexión|datos guardados en caché/)).toBeNull();
+    expect(screen.getByText(/OpenF1 no tiene resultados|No se pudo consultar OpenF1/)).toBeTruthy();
+    expect(screen.getByText('OPENF1 • ÚLTIMA SESIÓN DISPONIBLE')).toBeTruthy();
+    expect(screen.queryByText(DATOS_FICTICIOS)).toBeNull();
   });
 
   test('Calendario: una consulta sin respuesta se cancela a los 10 s y muestra el error con reintento', async () => {

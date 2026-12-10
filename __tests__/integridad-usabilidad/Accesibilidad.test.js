@@ -67,7 +67,7 @@ const pilotoTarjeta = (extra = {}) => ({ ...pilotoJolpica, obtenerNombreCompleto
 
 // Cada escenario devuelve la raíz a analizar una vez cargados sus datos.
 const PANTALLAS = [
-  { nombre: 'Inicio', titulo: 'Hola, Aficionado', preparar: async () => { render(<HomeScreen navigation={navegacionFalsa()} />); await screen.findByText('GP de prueba'); } },
+  { nombre: 'Inicio', titulo: 'Bienvenido', preparar: async () => { render(<HomeScreen navigation={navegacionFalsa()} />); await screen.findByText('GP de prueba'); } },
   { nombre: 'Calendario', titulo: 'Calendario', preparar: async () => { render(<CalendarioScreen navigation={navegacionFalsa()} />); await screen.findByText('GP de prueba'); } },
   { nombre: 'Clasificación (pilotos)', titulo: 'Clasificación', preparar: async () => { render(<ClasificacionScreen navigation={navegacionFalsa()} />); await screen.findByText('A. PRUEBA'); } },
   { nombre: 'Clasificación (constructores)', titulo: 'Clasificación', preparar: async () => { render(<ClasificacionScreen navigation={navegacionFalsa()} />); await screen.findByText('A. PRUEBA'); fireEvent.press(screen.getByText('CONSTRUCTORES')); } },
@@ -85,8 +85,7 @@ const PANTALLAS = [
   { nombre: 'Más', titulo: 'Más', preparar: async () => { render(<MasScreen navigation={navegacionFalsa()} />); } },
   { nombre: 'Perfil del piloto', titulo: 'Perfil del Piloto', preparar: async () => { render(<PerfilPilotoScreen route={{ params: { driver: pilotoJolpica } }} navigation={navegacionFalsa()} />); await asentar(); } },
   { nombre: 'Perfil y ajustes', titulo: 'Perfil & Ajustes', preparar: async () => { render(<PerfilScreen navigation={navegacionFalsa()} />); await asentar(); } },
-  { nombre: 'Realidad aumentada (calibración)', titulo: 'SIMULACIÓN AR — DATOS DE DEMOSTRACIÓN', preparar: async () => { render(<ARScreen navigation={navegacionFalsa()} />); } },
-  { nombre: 'Realidad aumentada (mesa)', titulo: 'SIMULACIÓN AR — DATOS DE DEMOSTRACIÓN', preparar: async () => { render(<ARScreen navigation={navegacionFalsa()} />); fireEvent.press(screen.getByText('COLOCAR CIRCUITO')); } },
+  { nombre: 'Trazado de circuito', titulo: 'TRAZADO NO DISPONIBLE', preparar: async () => { render(<ARScreen navigation={navegacionFalsa()} />); } },
   { nombre: 'Barra de pestañas', preparar: async () => {
     render(<NavigationContainer><BottomTabNavigator /></NavigationContainer>);
     await screen.findByText('GP de prueba');

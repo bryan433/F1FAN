@@ -3,32 +3,34 @@ import { View, Text, StyleSheet } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
 
 export default function TelemetryWidget({
-  driverName = 'G. RUSSELL',
-  teamName = 'Mercedes',
-  number = 63,
-  speed = 312,
-  gear = 7,
-  drs = true,
-  throttle = 98,
-  brake = 0,
-  unit = 'km/h'
+  driverName,
+  teamName,
+  number,
+  speed,
+  gear,
+  drs,
+  throttle,
+  brake,
+  unit
 }) {
+  const throttlePct = Number.isFinite(Number(throttle)) ? Math.max(0, Math.min(100, Number(throttle))) : 0;
+  const brakePct = Number.isFinite(Number(brake)) ? Math.max(0, Math.min(100, Number(brake))) : 0;
   return (
     <View style={styles.container}>
       <View style={styles.topInfo}>
         <View style={styles.driverTag}>
           <View style={styles.numberBadge}>
-            <Text style={styles.numberText}>{number}</Text>
+            <Text style={styles.numberText}>{number ?? '—'}</Text>
           </View>
           <View>
-            <Text style={styles.driverText}>{driverName}</Text>
-            <Text style={styles.teamText}>{teamName}</Text>
+            <Text style={styles.driverText}>{driverName || 'Piloto no disponible'}</Text>
+            <Text style={styles.teamText}>{teamName || 'Escudería no disponible'}</Text>
           </View>
         </View>
 
-        <View style={[styles.drsBadge, drs ? styles.drsActive : styles.drsInactive]}>
-          <Text style={[styles.drsText, drs ? styles.drsTextActive : styles.drsTextInactive]}>
-            DRS {drs ? 'ON' : 'OFF'}
+        <View style={[styles.drsBadge, drs === true ? styles.drsActive : styles.drsInactive]}>
+          <Text style={[styles.drsText, drs === true ? styles.drsTextActive : styles.drsTextInactive]}>
+            DRS {typeof drs === 'boolean' ? (drs ? 'ON' : 'OFF') : '—'}
           </Text>
         </View>
       </View>
@@ -36,13 +38,13 @@ export default function TelemetryWidget({
       <View style={styles.metricsRow}>
         {/* Velocímetro */}
         <View style={styles.metricItem}>
-          <Text style={styles.metricValue}>{speed}</Text>
-          <Text style={styles.metricLabel}>{unit}</Text>
+          <Text style={styles.metricValue}>{speed ?? '—'}</Text>
+          <Text style={styles.metricLabel}>{unit || 'UNIDAD NO DISPONIBLE'}</Text>
         </View>
 
         {/* Marcha Actual */}
         <View style={styles.gearItem}>
-          <Text style={styles.gearValue}>{gear}</Text>
+          <Text style={styles.gearValue}>{gear ?? '—'}</Text>
           <Text style={styles.metricLabel}>MARCHA</Text>
         </View>
 
@@ -51,17 +53,17 @@ export default function TelemetryWidget({
           <View style={styles.pedalRow}>
             <Text style={styles.pedalLabel}>GAS</Text>
             <View style={styles.pedalTrack}>
-              <View style={[styles.pedalFillGas, { width: `${throttle}%` }]} />
+              <View style={[styles.pedalFillGas, { width: `${throttlePct}%` }]} />
             </View>
-            <Text style={styles.pedalPct}>{throttle}%</Text>
+            <Text style={styles.pedalPct}>{throttle ?? '—'}{throttle == null ? '' : '%'}</Text>
           </View>
 
           <View style={styles.pedalRow}>
             <Text style={styles.pedalLabel}>BRK</Text>
             <View style={styles.pedalTrack}>
-              <View style={[styles.pedalFillBrake, { width: `${brake}%` }]} />
+              <View style={[styles.pedalFillBrake, { width: `${brakePct}%` }]} />
             </View>
-            <Text style={styles.pedalPct}>{brake}%</Text>
+            <Text style={styles.pedalPct}>{brake ?? '—'}{brake == null ? '' : '%'}</Text>
           </View>
         </View>
       </View>

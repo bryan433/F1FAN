@@ -149,14 +149,14 @@ async function abrirApp() {
 describe('Navegación real con AppNavigator', () => {
   test('la pestaña inicial es Inicio: muestra su contenido y figura como seleccionada', async () => {
     await abrirApp();
-    expect(screen.getByText('Hola, Aficionado')).toBeTruthy();
+    expect(screen.getByText('Bienvenido')).toBeTruthy();
     expect(pestana('Inicio').props.accessibilityState).toEqual(expect.objectContaining({ selected: true }));
     expect(NOMBRES_TABS.filter(n => n !== 'Inicio').map(n => pestana(n).props.accessibilityState?.selected)).toEqual(NOMBRES_TABS.slice(1).map(() => false));
   });
 
   test('cambiar de pestaña muestra cada pantalla registrada y actualiza la selección', async () => {
     await abrirApp();
-    const contenido = { 'En Vivo': 'DEMOSTRACIÓN • MARINA BAY', Tablas: 'Clasificación', Calendario: 'Registro Histórico', 'Más': 'CENTRO DE RECURSOS', Inicio: 'Hola, Aficionado' };
+    const contenido = { 'En Vivo': 'OPENF1 • ÚLTIMA SESIÓN DISPONIBLE', Tablas: 'Clasificación', Calendario: 'Registro Histórico', 'Más': 'CENTRO DE RECURSOS', Inicio: 'Bienvenido' };
     for (const [nombre, texto] of Object.entries(contenido)) {
       fireEvent.press(pestana(nombre));
       expect(await screen.findByText(texto)).toBeTruthy();
@@ -216,7 +216,7 @@ describe('Navegación real con AppNavigator', () => {
     ['Detalle GP', 'Calendario', 'GP de prueba', 'Temporada 2026 • Ronda 1', { etiqueta: 'Volver' }, 'Registro Histórico'],
     ['Comparador', 'Tablas', 'Comparar', 'Comparador Estadístico', { etiqueta: 'Volver' }, 'A. PRUEBA'],
     ['Perfil del piloto', 'Tablas', 'A. PRUEBA', 'Perfil del Piloto', { icono: 'icon-arrow-back' }, 'Comparar'],
-    ['Realidad aumentada', 'Más', 'Vista AR', 'Calibración AR', { etiqueta: 'Cerrar simulación AR' }, 'CENTRO DE RECURSOS'],
+    ['Trazado OpenF1', 'Más', 'Trazado de circuito', 'TRAZADO NO DISPONIBLE', { etiqueta: 'Volver' }, 'CENTRO DE RECURSOS'],
     ['Favoritos', 'Más', 'Favoritos', 'CENTRO DE PREFERENCIAS', { etiqueta: 'Volver' }, 'CENTRO DE RECURSOS'],
     ['Perfil', 'Más', 'Perfil', 'Perfil & Ajustes', { icono: 'icon-arrow-back' }, 'CENTRO DE RECURSOS'],
     ['Historial', 'Más', 'Histórico', 'Historial Multiplataforma (Web & Móvil)', { etiqueta: 'Volver' }, 'CENTRO DE RECURSOS'],

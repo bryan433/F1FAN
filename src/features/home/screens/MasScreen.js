@@ -1,19 +1,23 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { Colors } from '../../../core/theme/colors';
 import Header from '../../../core/components/Header';
-import { NEWS_HEADLINES } from '../../../data/mockData';
 import { Ionicons } from '@expo/vector-icons';
 import AuthService from '../../../core/services/AuthService';
 import LocalStorageManager from '../../../core/storage/LocalStorageManager';
 import { showAlert } from '../../../core/utils/alert';
 
 export default function MasScreen({ navigation }) {
-  const [userName, setUserName] = useState('Aficionado F1');
+  const [userName, setUserName] = useState(null);
+  const mountedRef = useRef(true);
+  const profileRequestRef = useRef(0);
 
   const loadProfile = useCallback(async () => {
+    const reqId = ++profileRequestRef.current;
+    const isStale = () => !mountedRef.current || reqId !== profileRequestRef.current;
     try {
       const user = await AuthService.getCurrentUser();
+      if (isStale()) return;
       if (user?.nombre) {
         setUserName(user.nombre);
         return;
@@ -25,15 +29,18 @@ export default function MasScreen({ navigation }) {
     } catch {}
     try {
       const local = await LocalStorageManager.obtenerPerfil?.();
-      if (local?.nombre) setUserName(local.nombre);
+      if (!isStale() && local?.nombre) setUserName(local.nombre);
     } catch {}
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     loadProfile();
     const unsubscribePrefs = LocalStorageManager.suscribirFavoritos?.(loadProfile);
     const unsubscribeFocus = navigation?.addListener?.('focus', loadProfile);
     return () => {
+      mountedRef.current = false;
+      profileRequestRef.current += 1;
       unsubscribePrefs?.();
       unsubscribeFocus?.();
     };
@@ -51,15 +58,15 @@ export default function MasScreen({ navigation }) {
     {
       id: 'profile',
       title: 'Perfil',
-      subtitle: userName,
+      subtitle: userName || 'Sin nombre configurado',
       icon: 'person',
       color: Colors.accentCyan,
       route: 'Perfil'
     },
     {
       id: 'ar',
-      title: 'Vista AR',
-      subtitle: 'Circuito 3D en mesa',
+      title: 'Trazado de circuito',
+      subtitle: 'Geometría real de OpenF1',
       icon: 'cube',
       color: '#A855F7',
       route: 'RealidadAumentada'
@@ -67,7 +74,7 @@ export default function MasScreen({ navigation }) {
     {
       id: 'race-search',
       title: 'Buscar carrera (OpenF1)',
-      subtitle: 'Trazado real en vista AR',
+      subtitle: 'Consultar una sesión publicada',
       icon: 'search',
       color: Colors.accentCyan,
       route: 'BuscarCarrera'
@@ -127,27 +134,13 @@ export default function MasScreen({ navigation }) {
           ))}
         </View>
 
-        {/* Sección Editorial y Noticias de F1 (Mockup 15) */}
+        {/* No hay un proveedor de noticias conectado en este proyecto. */}
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>ARTÍCULOS Y ANÁLISIS TÉCNICO</Text>
+          <Text style={styles.sectionTitle}>NOTICIAS</Text>
         </View>
-
-        {NEWS_HEADLINES.map((news) => (
-          <TouchableOpacity
-            key={news.id}
-            accessibilityRole="button"
-            style={styles.newsCard}
-            onPress={() => showAlert(news.title, `${news.subtitle}\n\nPublicado: ${news.time}`)}
-            activeOpacity={0.8}
-          >
-            <View style={styles.badgeRow}>
-              <Text style={styles.newsCategory}>{news.category}</Text>
-              <Text style={styles.newsTime}>{news.time}</Text>
-            </View>
-            <Text style={styles.newsTitle}>{news.title}</Text>
-            <Text style={styles.newsSub}>{news.subtitle}</Text>
-          </TouchableOpacity>
-        ))}
+        <Text accessibilityRole="alert" style={styles.newsUnavailable}>
+          Noticias no disponibles: no hay una fuente de noticias integrada.
+        </Text>
 
         <TouchableOpacity
           accessibilityRole="button"
@@ -230,6 +223,13 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     borderWidth: 1,
     borderColor: Colors.border,
+  },
+  newsUnavailable: {
+    color: Colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   badgeRow: {
     flexDirection: 'row',

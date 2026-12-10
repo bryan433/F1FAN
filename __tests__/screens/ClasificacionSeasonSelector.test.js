@@ -397,7 +397,7 @@ test('AppNavigator conserva el año histórico en perfil, Comparador y al regres
   await selectSeason('2025');
   await screen.findByText('C. HISTÓRICA');
   fireEvent.press(screen.getByText('A. PRUEBA'));
-  await screen.findByText('RENDIMIENTO EN EL CAMPEONATO 2025');
+  await screen.findByText('CAMPEONATO 2025');
   expect(screen.getByText('45')).toBeTruthy();
   expect(screen.getByText('Equipo histórico')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Volver' }));

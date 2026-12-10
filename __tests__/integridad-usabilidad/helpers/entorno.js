@@ -45,8 +45,8 @@ export function rutasPorDefecto() {
     '/2026/constructorstandings.json?limit=100': standingsResponse('constructor', [constructorStanding()]),
     '/session_result?session_key=7782': [filaResultado()],
     '/drivers?session_key=7782': [pilotoOpenF1()],
-    // Sesión por defecto de F1DataService.getLiveTiming (En Vivo).
-    '/session_result?session_key=9157': [],
+    // OpenF1 publica el selector "latest"; una lista vacía representa falta de resultados.
+    '/session_result?session_key=latest': [],
   };
 }
 

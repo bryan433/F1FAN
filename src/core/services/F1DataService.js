@@ -1,7 +1,5 @@
 import OpenF1Client from './OpenF1Client';
 import LocalStorageManager from '../storage/LocalStorageManager';
-import { DRIVERS, TEAMS } from '../../data/teamsAndDrivers';
-import { LIVE_TIMING_DATA } from '../../data/mockData';
 import { Piloto } from '../models/Piloto';
 import { Escuderia } from '../models/Escuderia';
 import { getSeasonCalendar, getSeasonCalendarSnapshot, getSeasons, getSeasonDriverStandings, getSeasonConstructorStandings } from './JolpicaService';
@@ -16,7 +14,7 @@ function publishedNumber(value) {
 
 /**
  * F1DataService - Servicio unificado de datos de F1
- * Orquesta OpenF1Client, LocalStorageManager y fallback offline.
+ * Orquesta OpenF1Client, LocalStorageManager y datos reales en caché.
  * Implementa la interfaz IF1Data descrita en la sección 5.1 del SRS.
  */
 class F1DataService {
@@ -129,99 +127,22 @@ class F1DataService {
     }
   }
 
-  /**
-   * Obtiene la tabla de posiciones de Pilotos
-   * Cumple con CU-02 y SD-03: Valida caché 1h, destaca favorito de AsyncStorage
-   */
+  /** Adaptador legado: conserva el contrato de pantalla sin incorporar catálogos de demostración. */
   async getDriverStandings() {
-    // Contrato legado: las pantallas de Clasificación y Comparador usan getChampionshipStandings.
-    const cacheKey = 'driver_standings';
-    const favoriteDrivers = await LocalStorageManager.obtenerFavoritos();
-    const primaryFavId = favoriteDrivers[0] || null;
-
-    // Intentar leer de caché (1 hora)
-    const cached = await LocalStorageManager.obtenerCache(cacheKey, 3600 * 1000);
-    if (cached) {
-      return this._formatDriverStandings(cached, primaryFavId);
-    }
-
-    // Intentar consultar API
-    try {
-      const apiStandings = await OpenF1Client.getDriverStandings(2024);
-      if (Array.isArray(apiStandings) && apiStandings.length > 0) {
-        await LocalStorageManager.guardarCache(cacheKey, apiStandings);
-        this.setOfflineMode(false);
-        return this._formatDriverStandings(apiStandings, primaryFavId);
-      }
-    } catch (err) {
-      console.warn('[F1DataService] Error en getDriverStandings:', err.message);
-      this.setOfflineMode(true);
-    }
-
-    // Usar datos locales
-    const lastBackup = await LocalStorageManager.obtenerUltimaCopiaCache(cacheKey);
-    const list = lastBackup || DRIVERS;
-    return this._formatDriverStandings(list, primaryFavId);
+    const localDate = getChileDateTimeParts(Date.now());
+    const season = Number(localDate?.fechaChile.slice(0, 4));
+    const standings = await this.getChampionshipStandings(season);
+    if (standings.drivers.error) this.setOfflineMode(true);
+    return standings.drivers.data;
   }
 
-  _formatDriverStandings(driversRaw, favoriteId) {
-    return driversRaw.map((d, index) => {
-      const id = d.idPiloto || d.driver_number || d.id;
-      const isFav = String(id) === String(favoriteId) || d.esFavorito;
-      return new Piloto({
-        idPiloto: id,
-        numero: d.numero || d.driver_number || id,
-        nombre: d.nombre || d.first_name || d.broadcast_name || 'Piloto',
-        apellido: d.apellido || d.last_name || '',
-        codigo: d.codigo || d.name_acronym || 'F1',
-        pais: d.pais || d.country_code || 'F1',
-        bandera: d.bandera || '🏁',
-        escuderiaId: d.teamId || d.team_name,
-        nombreEscuderia: d.teamName || d.team_name || 'F1 Team',
-        colorHex: d.colorHex || (d.team_colour ? `#${d.team_colour}` : '#FFFFFF'),
-        puntos: Number(d.puntos !== undefined ? d.puntos : d.points) || 0,
-        victorias: d.victorias || 0,
-        podios: d.podios || 0,
-        poles: d.poles || 0,
-        posicionCampeonato: d.posicionCampeonato || index + 1,
-        urlFoto: d.urlFoto || d.headshot_url || null,
-        esFavorito: Boolean(isFav)
-      });
-    }).sort((a, b) => b.puntos - a.puntos);
-  }
-
-  /**
-   * Obtiene la tabla de posiciones de Constructores
-   * Cumple con CU-02 y SD-03
-   */
+  /** Adaptador legado: usa clasificación real de Jolpica y su caché validada. */
   async getTeamStandings() {
-    // Contrato legado, sin consumidores en las pantallas de clasificación actuales.
-    const cacheKey = 'team_standings';
-    const cached = await LocalStorageManager.obtenerCache(cacheKey, 3600 * 1000);
-    if (cached) {
-      return cached.map(t => new Escuderia(t));
-    }
-
-    try {
-      const apiTeams = await OpenF1Client.getTeamStandings(2024);
-      if (Array.isArray(apiTeams) && apiTeams.length > 0) {
-        await LocalStorageManager.guardarCache(cacheKey, apiTeams);
-        this.setOfflineMode(false);
-        return apiTeams.map(t => new Escuderia(t));
-      }
-    } catch (e) {
-      this.setOfflineMode(true);
-    }
-
-    const last = await LocalStorageManager.obtenerUltimaCopiaCache(cacheKey);
-    // El respaldo local usa nombres de campo distintos a los del modelo.
-    const list = last || TEAMS.map(team => ({
-      ...team,
-      idEscuderia: team.id,
-      nombre: team.name,
-      puntos: team.points,
-    }));
-    return list.map(t => new Escuderia(t)).sort((a, b) => b.puntos - a.puntos);
+    const localDate = getChileDateTimeParts(Date.now());
+    const season = Number(localDate?.fechaChile.slice(0, 4));
+    const standings = await this.getChampionshipStandings(season);
+    if (standings.teams.error) this.setOfflineMode(true);
+    return standings.teams.data;
   }
 
   /**
@@ -257,17 +178,49 @@ class F1DataService {
   /**
    * Obtiene datos en vivo para la torre de tiempos (Live Timing)
    */
-  async getLiveTiming(sessionId = 9157) {
+  async getLiveTiming(sessionId = 'latest') {
     try {
       const res = await OpenF1Client.getSessionResults(sessionId);
-      if (Array.isArray(res) && res.length > 0) {
+      if (!Array.isArray(res)) throw new Error('Respuesta de resultados OpenF1 no válida.');
+      if (res.length === 0) {
         this.setOfflineMode(false);
-        return res;
+        return [];
       }
-    } catch (e) {
+
+      let drivers = [];
+      try {
+        const response = await OpenF1Client.getDrivers({ session_key: sessionId });
+        if (Array.isArray(response)) drivers = response;
+      } catch (error) {
+        if (error?.status !== 404) throw error;
+      }
+      const byNumber = new Map(drivers.map(driver => [String(driver.driver_number), driver]));
+      this.setOfflineMode(false);
+      return res
+        .filter(row => row && Number.isFinite(Number(row.position)) && row.driver_number != null)
+        .map(row => {
+          const driver = byNumber.get(String(row.driver_number));
+          const position = Number(row.position);
+          return {
+            position,
+            driverNumber: row.driver_number,
+            driverCode: driver?.name_acronym || `#${row.driver_number}`,
+            driverName: driver?.full_name || driver?.broadcast_name || null,
+            team: driver?.team_name || null,
+            color: driver?.team_colour ? `#${driver.team_colour}` : '#FFFFFF',
+            gap: row.gap_to_leader == null ? '—' : String(row.gap_to_leader),
+            time: row.duration == null ? '—' : String(row.duration),
+          };
+        })
+        .sort((a, b) => a.position - b.position);
+    } catch (error) {
+      if (error?.status === 404) {
+        this.setOfflineMode(false);
+        return [];
+      }
       this.setOfflineMode(true);
+      return [];
     }
-    return LIVE_TIMING_DATA;
   }
 
   /**
@@ -275,7 +228,8 @@ class F1DataService {
    */
   async getDriverById(driverId) {
     const standings = await this.getDriverStandings();
-    return standings.find(p => String(p.idPiloto) === String(driverId)) || standings[0];
+    return standings.find(p => [p.idPiloto, p.driverId, p.numero, p.codigo]
+      .some(id => id != null && String(id).toLowerCase() === String(driverId).toLowerCase())) || null;
   }
 }
 

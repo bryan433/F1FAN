@@ -4,6 +4,8 @@ Versión 0.3 — consolidación posterior a DEF-008. Verificación Jest repetida
 
 Este registro contiene ocho defectos confirmados durante el trabajo del proyecto y una corrección de navegación asociada a Favoritos, sin asignarle un ID de defecto adicional no solicitado. Las clasificaciones de severidad/prioridad son propuestas para revisión. No se asignan nombres, aprobaciones ni fechas históricas que no estén registradas. La aprobación académica permanece pendiente.
 
+> Registro histórico: las rutas y estados descritos corresponden al corte indicado, no necesariamente al código actual. El catálogo local de equipos citado más abajo fue retirado; los archivos históricos no deben usarse como fuente de datos vigente.
+
 | ID | Defecto | Estado técnico | Regresión |
 |---|---|---|---|
 | DEF-001 | Pantalla blanca en DetalleGP por toggleFollow no definido | Corregido y verificado con regresión | AUT-018 y AUT-019 aprobados |
@@ -85,7 +87,7 @@ Fuente: [DetalleGPScreen.test.js](../../__tests__/screens/DetalleGPScreen.test.j
 3. Invocar getTeamStandings(), que recurre a TEAMS.
 4. Comparar identificador, nombre y puntos de los modelos devueltos con el respaldo local.
 
-Datos: [TEAMS](../../src/data/teamsAndDrivers.js), con propiedades id, name y points. Ejemplo local: McLaren tiene id=mclaren, name=McLaren y points=592; Kick Sauber tiene cero puntos. Estos valores pertenecen al archivo local y no acreditan una clasificación actual consultada por API.
+Datos del catálogo histórico (ya retirado): propiedades id, name y points. Ejemplo local registrado: McLaren tenía id=mclaren, name=McLaren y points=592; Kick Sauber tenía cero puntos. Estos valores no acreditan una clasificación actual consultada por API.
 
 ### Esperado y observado
 
@@ -345,6 +347,6 @@ No se asigna un nuevo número DEF: es la solicitud de navegación recibida duran
 ## Observaciones que requieren seguimiento separado
 
 - La cobertura mínima del 80% está **cumplida en las cuatro métricas del alcance unitario**: 85,71% instrucciones, 84,41% ramas, 87,81% funciones y 85,71% líneas. Son 225 pruebas unitarias en 22 suites, incluidas en las 330 de 29 suites generales.
-- PerfilPilotoScreen mantiene textos de 2024, historial fijo y algunos respaldos; LiveTiming mantiene sesión predeterminada y datos simulados; TelemetryWidget tiene predeterminados de demostración. No se declara saneado todo el proyecto por corregir Clasificación y Comparador.
+- Esta observación describe el corte histórico del informe; los respaldos y valores deportivos de demostración citados en esta línea fueron retirados en cambios posteriores. No se declara por ello ausencia total de defectos.
 - Se requieren contenido/archivo de la consulta HTTP 200 informada, persistencia final del navegador, usabilidad, accesibilidad y rendimiento, además de revisión de cierre. E2E/CI/CD no están implementados como suite/pipeline.
 - Los ocho registros tienen corrección técnica y regresiones aprobadas; DEF-008 y la navegación conservan validación manual final pendiente. La clasificación propuesta no contiene un registro crítico/bloqueante abierto, pero no acredita ausencia de otros defectos ni aceptación académica.
