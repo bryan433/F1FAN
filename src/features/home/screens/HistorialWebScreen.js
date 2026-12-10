@@ -153,7 +153,7 @@ export default function HistorialWebScreen({ navigation }) {
           <TextInput
             accessibilityLabel="Buscar en el historial"
             style={styles.searchInput}
-            placeholder="Buscar por piloto, Gran Premio o circuito (ej: Russell, Leclerc)..."
+            placeholder="Buscar por piloto, Gran Premio o circuito..."
             placeholderTextColor={Colors.textMuted}
             value={searchQuery}
             onChangeText={setSearchQuery}

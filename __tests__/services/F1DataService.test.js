@@ -3,13 +3,8 @@ import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
 import F1DataService from '../../src/core/services/F1DataService';
 import OpenF1Client from '../../src/core/services/OpenF1Client';
 import { GranPremio } from '../../src/core/models/GranPremio';
-import { Piloto } from '../../src/core/models/Piloto';
-import { Escuderia } from '../../src/core/models/Escuderia';
-import { DRIVERS, TEAMS } from '../../src/data/teamsAndDrivers';
-import { LIVE_TIMING_DATA } from '../../src/data/mockData';
 import { calendarRace } from '../fixtures/calendar';
 import { okResponse, raceResponse } from '../fixtures/jolpica';
-import { driverRecord, apiDriverRecord, teamRecord } from '../fixtures/standings';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 
@@ -175,226 +170,65 @@ describe('notificaciones del estado de conexión', () => {
 
 describe('clasificaciones usadas por ClasificacionScreen', () => {
   beforeEach(() => {
-    // Se sustituyen únicamente las consultas externas; F1DataService y los modelos son reales.
-    jest.spyOn(OpenF1Client, 'getDriverStandings').mockResolvedValue([]);
-    jest.spyOn(OpenF1Client, 'getTeamStandings').mockResolvedValue([]);
+    jest.spyOn(F1DataService, 'getChampionshipStandings').mockResolvedValue({
+      drivers: { data: [{ idPiloto: 22, puntos: 18 }], error: null },
+      teams: { data: [{ idEscuderia: 'constructor-test', puntos: 30 }], error: null },
+    });
   });
 
-  afterEach(() => {
+  test('adapta las llamadas legadas a la clasificación actual de Jolpica', async () => {
+    const drivers = await F1DataService.getDriverStandings();
+    const teams = await F1DataService.getTeamStandings();
+    expect(F1DataService.getChampionshipStandings).toHaveBeenCalledWith(2026);
+    expect(drivers).toEqual([{ idPiloto: 22, puntos: 18 }]);
+    expect(teams).toEqual([{ idEscuderia: 'constructor-test', puntos: 30 }]);
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  test('pilotos: usa la caché vigente, ordena por puntos y aplica el favorito persistido', async () => {
-    await LocalStorageManager.guardarCache('driver_standings', [
-      driverRecord({ puntos: 10 }),
-      driverRecord({ idPiloto: '102', numero: 22, puntos: 30 }),
-    ]);
-    await LocalStorageManager.guardarFavorito(102);
-
-    const drivers = await F1DataService.getDriverStandings();
-    expect(drivers.every(driver => driver instanceof Piloto)).toBe(true);
-    expect(drivers.map(driver => driver.idPiloto)).toEqual(['102', 101]);
-    expect(drivers.map(driver => driver.esFavorito)).toEqual([true, false]);
-    expect(drivers[0]).toMatchObject({ puntos: 30, codigo: 'PDP', nombreEscuderia: 'Equipo de prueba', colorHex: '#123456' });
-    expect(drivers[0].obtenerNombreCompleto()).toBe('Piloto De prueba');
-    expect(OpenF1Client.getDriverStandings).not.toHaveBeenCalled();
-  });
-
-  test('pilotos: adapta la respuesta externa, guarda datos originales y recupera el estado conectado', async () => {
-    const raw = [driverRecord(), apiDriverRecord()];
-    OpenF1Client.getDriverStandings.mockResolvedValue(raw);
-    F1DataService.isOfflineMode = true;
-    const listener = jest.fn();
-    F1DataService.subscribeConnectionChange(listener);
-    const drivers = await F1DataService.getDriverStandings();
-
-    // 2024 es el comportamiento heredado de Clasificación, no el año del calendario Jolpica.
-    expect(OpenF1Client.getDriverStandings).toHaveBeenCalledWith(2024);
-    expect(drivers.map(driver => driver.idPiloto)).toEqual([102, 101]);
-    expect(drivers[0]).toBeInstanceOf(Piloto);
-    expect(drivers[0]).toMatchObject({
-      numero: 102, nombre: 'Segundo', apellido: 'Piloto', codigo: 'SDP', pais: 'TST',
-      escuderiaId: 'Otro equipo', nombreEscuderia: 'Otro equipo', colorHex: '#654321',
-      puntos: 35, victorias: 0, podios: 0, poles: 0, esFavorito: false,
-      urlFoto: 'https://example.invalid/otro-piloto.png',
-    });
-    expect(await LocalStorageManager.obtenerCache('driver_standings')).toEqual(raw);
-    expect(F1DataService.isOfflineMode).toBe(false);
-    expect(listener.mock.calls).toEqual([[false]]);
-
-    // El favorito puede cambiar aunque se reutilice la misma clasificación en caché.
-    await LocalStorageManager.guardarFavorito('101');
-    const updated = await F1DataService.getDriverStandings();
-    expect(updated.map(driver => driver.esFavorito)).toEqual([false, true]);
-    expect(OpenF1Client.getDriverStandings).toHaveBeenCalledTimes(1);
-  });
-
-  test.each([[], null, {}])('pilotos: una respuesta vacía o inválida (%p) conserva la última copia', async response => {
-    const backup = [driverRecord({ puntos: 12 }), driverRecord({ idPiloto: 102, puntos: 50 })];
-    await LocalStorageManager.guardarCache('driver_standings', backup);
-    jest.setSystemTime(new Date('2026-11-01T14:00:00Z'));
-    OpenF1Client.getDriverStandings.mockResolvedValue(response);
-    const save = jest.spyOn(LocalStorageManager, 'guardarCache');
-
-    const drivers = await F1DataService.getDriverStandings();
-    expect(drivers.map(driver => driver.puntos)).toEqual([50, 12]);
-    expect(drivers[0]).toBeInstanceOf(Piloto);
-    expect(OpenF1Client.getDriverStandings).toHaveBeenCalledTimes(1);
-    expect(save).not.toHaveBeenCalled();
-    expect(await LocalStorageManager.obtenerUltimaCopiaCache('driver_standings')).toEqual(backup);
-  });
-
-  test('pilotos: ante error conserva la copia vencida, avisa y activa offline', async () => {
-    await LocalStorageManager.guardarCache('driver_standings', [driverRecord()]);
-    jest.setSystemTime(new Date('2026-11-01T14:00:00Z'));
-    OpenF1Client.getDriverStandings.mockRejectedValue(new Error('Consulta de pilotos fallida'));
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    const listener = jest.fn();
-    F1DataService.subscribeConnectionChange(listener);
-
-    const drivers = await F1DataService.getDriverStandings();
-    expect(drivers).toHaveLength(1);
-    expect(drivers[0]).toMatchObject({ idPiloto: 101, puntos: 10 });
-    expect(F1DataService.isOfflineMode).toBe(true);
-    expect(listener.mock.calls).toEqual([[true]]);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith('[F1DataService] Error en getDriverStandings:', 'Consulta de pilotos fallida');
-  });
-
-  test('pilotos: sin respuesta ni copia utiliza el respaldo local existente, que no es una consulta oficial', async () => {
-    const drivers = await F1DataService.getDriverStandings();
-    expect(OpenF1Client.getDriverStandings).toHaveBeenCalledTimes(1);
-    expect(drivers).toHaveLength(DRIVERS.length);
-    expect(drivers.every(driver => driver instanceof Piloto)).toBe(true);
-    const localDriver = DRIVERS[0];
-    expect(drivers.find(driver => driver.idPiloto === localDriver.idPiloto)).toMatchObject({
-      nombre: localDriver.nombre, apellido: localDriver.apellido, puntos: localDriver.puntos,
-    });
-    expect(drivers.map(driver => driver.puntos)).toEqual([...drivers.map(driver => driver.puntos)].sort((a, b) => b - a));
-  });
-
-  test('pilotos: mantiene cero puntos explícitos y tolera campos opcionales y puntuaciones inválidas', async () => {
-    await LocalStorageManager.guardarCache('driver_standings', [
-      { id: 'sin-datos', puntos: 0, points: 99 },
-      { id: 'alternativo', broadcast_name: 'Nombre alternativo', points: 'dato inválido' },
-    ]);
-    const drivers = await F1DataService.getDriverStandings();
-    expect(drivers[0]).toMatchObject({
-      idPiloto: 'sin-datos', numero: 'sin-datos', nombre: 'Piloto', apellido: '',
-      codigo: 'F1', nombreEscuderia: 'F1 Team', colorHex: '#FFFFFF',
-      puntos: 0, esFavorito: false, urlFoto: null,
-    });
-    expect(drivers[1]).toMatchObject({ idPiloto: 'alternativo', nombre: 'Nombre alternativo', puntos: 0 });
-    expect(OpenF1Client.getDriverStandings).not.toHaveBeenCalled();
-  });
-
-  test.each([
-    ['getDriverStandings', 'driver_standings', 'getDriverStandings'],
-    ['getTeamStandings', 'team_standings', 'getTeamStandings'],
-  ])('%s: respeta una caché vigente vacía sin reemplazarla por datos locales', async (method, cacheKey, clientMethod) => {
-    await LocalStorageManager.guardarCache(cacheKey, []);
-    expect(await F1DataService[method]()).toEqual([]);
-    expect(OpenF1Client[clientMethod]).not.toHaveBeenCalled();
-  });
-
-  test('escuderías: la caché vigente devuelve modelos y evita consultas externas', async () => {
-    const raw = [teamRecord(), teamRecord({ idEscuderia: 'segundo_equipo', nombre: 'Segundo equipo', puntos: 20 })];
-    await LocalStorageManager.guardarCache('team_standings', raw);
-    const teams = await F1DataService.getTeamStandings();
-    expect(teams.every(team => team instanceof Escuderia)).toBe(true);
-    expect(teams[0]).toMatchObject({ idEscuderia: 'equipo_prueba', nombre: 'Equipo de prueba', puntos: 50, pilotos: [101, 102] });
-    expect(teams[1]).toMatchObject({ idEscuderia: 'segundo_equipo', puntos: 20 });
-    expect(OpenF1Client.getTeamStandings).not.toHaveBeenCalled();
-  });
-
-  test('escuderías: una respuesta compatible con el modelo se almacena y desactiva offline', async () => {
-    const raw = [teamRecord(), teamRecord({ idEscuderia: 'segundo_equipo', puntos: 0 })];
-    OpenF1Client.getTeamStandings.mockResolvedValue(raw);
-    F1DataService.isOfflineMode = true;
-    const teams = await F1DataService.getTeamStandings();
-    expect(OpenF1Client.getTeamStandings).toHaveBeenCalledWith(2024);
-    expect(teams[0]).toBeInstanceOf(Escuderia);
-    expect(teams[0]).toMatchObject({ nombre: 'Equipo de prueba', puntos: 50 });
-    expect(teams[1].puntos).toBe(0);
-    expect(await LocalStorageManager.obtenerCache('team_standings')).toEqual(raw);
-    expect(F1DataService.isOfflineMode).toBe(false);
-    await F1DataService.getTeamStandings();
-    expect(OpenF1Client.getTeamStandings).toHaveBeenCalledTimes(1);
-  });
-
-  test.each([[], null, {}])('escuderías: una respuesta vacía o inválida (%p) recupera y ordena la última copia', async response => {
-    const backup = [teamRecord({ puntos: 12 }), teamRecord({ idEscuderia: 'segundo_equipo', puntos: 50 })];
-    await LocalStorageManager.guardarCache('team_standings', backup);
-    jest.setSystemTime(new Date('2026-11-01T14:00:00Z'));
-    OpenF1Client.getTeamStandings.mockResolvedValue(response);
-    const save = jest.spyOn(LocalStorageManager, 'guardarCache');
-    const teams = await F1DataService.getTeamStandings();
-    expect(teams.map(team => team.puntos)).toEqual([50, 12]);
-    expect(teams[0]).toBeInstanceOf(Escuderia);
-    expect(OpenF1Client.getTeamStandings).toHaveBeenCalledTimes(1);
-    expect(save).not.toHaveBeenCalled();
-    expect(await LocalStorageManager.obtenerUltimaCopiaCache('team_standings')).toEqual(backup);
-  });
-
-  test('escuderías: un error externo conserva la copia vencida y activa offline', async () => {
-    await LocalStorageManager.guardarCache('team_standings', [teamRecord()]);
-    jest.setSystemTime(new Date('2026-11-01T14:00:00Z'));
-    OpenF1Client.getTeamStandings.mockRejectedValue(new Error('Consulta de equipos fallida'));
-    const teams = await F1DataService.getTeamStandings();
-    expect(teams[0]).toMatchObject({ idEscuderia: 'equipo_prueba', nombre: 'Equipo de prueba', puntos: 50 });
-    expect(F1DataService.isOfflineMode).toBe(true);
-  });
-
-  describe('regresión de integridad del respaldo local de escuderías', () => {
-    let teams;
-
-    beforeEach(async () => {
-      teams = await F1DataService.getTeamStandings();
-      expect(OpenF1Client.getTeamStandings).toHaveBeenCalledTimes(1);
-      expect(teams).toHaveLength(TEAMS.length);
-    });
-
-    test('conserva identidad, nombre y puntos del respaldo local', () => {
-      const expected = TEAMS.map(team => ({ idEscuderia: team.id, nombre: team.name, puntos: team.points }));
-      expect(teams.every(team => team instanceof Escuderia)).toBe(true);
-      expect(teams).toEqual(expect.arrayContaining(expected.map(team => expect.objectContaining(team))));
-    });
+  test('no encuentra un piloto inexistente ni devuelve el primer resultado como sustituto', async () => {
+    await expect(F1DataService.getDriverById('no-existe')).resolves.toBeNull();
   });
 });
 
-describe('getLiveTiming todavía utilizado por LiveScreen', () => {
+describe('getLiveTiming', () => {
   beforeEach(() => {
     jest.spyOn(OpenF1Client, 'getSessionResults');
+    jest.spyOn(OpenF1Client, 'getDrivers');
   });
 
   afterEach(() => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  test.each([undefined, 12345])('devuelve la respuesta no vacía sin modificarla para la sesión %p', async sessionId => {
-    const response = [{ driverNumber: 101, position: 1, driverCode: 'PDP', gap: '0' }];
-    OpenF1Client.getSessionResults.mockResolvedValue(response);
+  test('usa latest, asocia datos de piloto del mismo OpenF1 y no inventa neumáticos', async () => {
+    OpenF1Client.getSessionResults.mockResolvedValue([
+      { driver_number: 22, position: 1, gap_to_leader: null, duration: '1:31.2' },
+    ]);
+    OpenF1Client.getDrivers.mockResolvedValue([
+      { driver_number: 22, name_acronym: 'TST', full_name: 'Test Driver', team_name: 'Test Team', team_colour: '123456' },
+    ]);
     F1DataService.isOfflineMode = true;
-    const result = await F1DataService.getLiveTiming(sessionId);
-    expect(result).toBe(response);
-    // 9157 es el ID predeterminado heredado; no prueba que exista una sesión actual.
-    expect(OpenF1Client.getSessionResults).toHaveBeenCalledWith(sessionId ?? 9157);
+    const result = await F1DataService.getLiveTiming();
+    expect(OpenF1Client.getSessionResults).toHaveBeenCalledWith('latest');
+    expect(OpenF1Client.getDrivers).toHaveBeenCalledWith({ session_key: 'latest' });
+    expect(result).toEqual([{
+      position: 1, driverNumber: 22, driverCode: 'TST', driverName: 'Test Driver',
+      team: 'Test Team', color: '#123456', gap: '—', time: '1:31.2',
+    }]);
     expect(F1DataService.isOfflineMode).toBe(false);
   });
 
-  test.each([[], null, {}])('una respuesta vacía o inválida (%p) devuelve el respaldo simulado existente', async response => {
-    OpenF1Client.getSessionResults.mockResolvedValue(response);
-    F1DataService.isOfflineMode = true;
-    expect(await F1DataService.getLiveTiming(12345)).toBe(LIVE_TIMING_DATA);
-    // Un respaldo no confirma una recuperación de conexión.
-    expect(F1DataService.isOfflineMode).toBe(true);
+  test('una sesión sin resultados devuelve una colección vacía, no una torre de muestra', async () => {
+    OpenF1Client.getSessionResults.mockResolvedValue([]);
+    expect(await F1DataService.getLiveTiming()).toEqual([]);
+    expect(OpenF1Client.getDrivers).not.toHaveBeenCalled();
   });
 
-  test('un error de consulta activa offline y devuelve datos simulados sin lanzar una excepción', async () => {
+  test('un error de red activa offline y devuelve una colección vacía', async () => {
     OpenF1Client.getSessionResults.mockRejectedValue(new Error('Consulta de sesión fallida'));
     const listener = jest.fn();
     F1DataService.subscribeConnectionChange(listener);
-    expect(await F1DataService.getLiveTiming(12345)).toBe(LIVE_TIMING_DATA);
+    expect(await F1DataService.getLiveTiming()).toEqual([]);
     expect(F1DataService.isOfflineMode).toBe(true);
     expect(listener.mock.calls).toEqual([[true]]);
   });

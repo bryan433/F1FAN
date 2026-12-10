@@ -20,10 +20,11 @@ test('driverId guardado prevalece sobre un número que ahora pertenece a otro pi
   expect(result[0].savedIds).toEqual(['max_verstappen']);
 });
 
-test('el identificador local 1 de Verstappen se reconoce aunque Jolpica use su número permanente 33', () => {
+test('no inventa una identidad cuando el favorito antiguo no coincide con los datos actuales', () => {
   const max = { idPiloto: 33, numero: 33, driverId: 'max_verstappen', codigo: 'VER', nombre: 'Max', apellido: 'Verstappen' };
   const result = resolveDriverFavorites([{ idPiloto: 1 }], [ana, max]);
-  expect(result[0].current).toBe(max);
+  expect(result[0].current).toBeUndefined();
+  expect(result[0].name).toBe('Piloto guardado (1)');
   expect(result[0].savedIds).toEqual([1]);
 });
 
@@ -32,9 +33,9 @@ test('un piloto fuera del calendario no se confunde con otro dorsal ni pierde su
   expect(result[0]).toMatchObject({ name: 'Piloto Anterior', current: undefined, subtitle: 'Guardado; información actual no disponible' });
 });
 
-test('resuelve la identidad local antigua sin utilizar sus puntos ni su escudería histórica como datos actuales', () => {
+test('mantiene la identidad local antigua sin inventar datos del piloto', () => {
   const result = resolveDriverFavorites([{ idPiloto: '63' }], []);
-  expect(result[0].name).toBe('George Russell');
+  expect(result[0].name).toBe('Piloto guardado (63)');
   expect(result[0].subtitle).toMatch(/no disponible/);
   expect(result[0].puntos).toBeUndefined();
 });
@@ -44,7 +45,9 @@ test('conserva un identificador desconocido visible y eliminable sin inventar un
   expect(result[0]).toMatchObject({ name: 'Piloto guardado (desconocido)', savedIds: ['desconocido'], number: '—' });
 });
 
-test('resuelve escuderías actuales, locales y desconocidas sin descartar preferencias', () => {
+test('resuelve escuderías actuales y conserva identificadores desconocidos', () => {
   const result = resolveTeamFavorites(['equipo_actual', 'mercedes', 'historia'], [{ idEscuderia: 'equipo_actual', nombre: 'Equipo actual' }]);
-  expect(result.map(team => team.name)).toEqual(['Equipo actual', 'Mercedes', 'Escudería guardada (historia)']);
+  expect(result.map(team => team.name)).toEqual([
+    'Equipo actual', 'Escudería guardada (mercedes)', 'Escudería guardada (historia)',
+  ]);
 });

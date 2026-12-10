@@ -9,10 +9,11 @@ import LoadingScreen from '../../../core/components/LoadingScreen';
 import F1DataService from '../../../core/services/F1DataService';
 import LocalStorageManager from '../../../core/storage/LocalStorageManager';
 import { Ionicons } from '@expo/vector-icons';
+import { showAlert } from '../../../core/utils/alert';
 
 export default function HomeScreen({ navigation }) {
   const [nextRace, setNextRace] = useState(null);
-  const [userName, setUserName] = useState('Aficionado');
+  const [userName, setUserName] = useState(null);
   const [isWatched, setIsWatched] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -20,24 +21,28 @@ export default function HomeScreen({ navigation }) {
   const [isOffline, setIsOffline] = useState(false);
   const mounted = useRef(false);
   const request = useRef(0);
+  const userRequest = useRef(0);
+  const watchedRequest = useRef(0);
   const nextRaceRef = useRef(null);
 
   const loadUser = useCallback(async () => {
+    const reqId = ++userRequest.current;
     try {
       const p = await LocalStorageManager.obtenerPerfil();
-      if (mounted.current && p?.nombre) {
+      if (mounted.current && reqId === userRequest.current && p?.nombre) {
         setUserName(p.nombre);
       }
     } catch {}
   }, []);
 
   const checkWatched = useCallback(async (race) => {
+    const reqId = ++watchedRequest.current;
     try {
       const target = race || nextRaceRef.current;
       const id = target?.idMeeting || target?.id;
       if (id) {
         const watched = await LocalStorageManager.esCarreraVista(id);
-        if (mounted.current) setIsWatched(watched);
+        if (mounted.current && reqId === watchedRequest.current) setIsWatched(watched);
       }
     } catch {}
   }, []);
@@ -83,6 +88,8 @@ export default function HomeScreen({ navigation }) {
     return () => {
       mounted.current = false;
       request.current += 1;
+      userRequest.current += 1;
+      watchedRequest.current += 1;
       unsubscribe();
       unsubscribePrefs?.();
       unsubscribeFocus?.();
@@ -108,7 +115,7 @@ export default function HomeScreen({ navigation }) {
     <View style={styles.container}>
       <Header
         subtitle={season != null ? `TEMPORADA ${season}` : 'CALENDARIO DE FÓRMULA 1'}
-        title={`Hola, ${userName || 'Aficionado'}`}
+        title={userName ? `Hola, ${userName}` : 'Bienvenido'}
         userName={userName}
         onProfilePress={() => navigation.navigate('Perfil')}
       />
@@ -188,8 +195,12 @@ export default function HomeScreen({ navigation }) {
                 onPress={async () => {
                   const id = nextRace?.idMeeting || nextRace?.id;
                   if (id) {
-                    const list = await LocalStorageManager.toggleCarreraVista(id);
-                    setIsWatched(list.includes(String(id).trim()));
+                    try {
+                      const list = await LocalStorageManager.toggleCarreraVista(id);
+                      setIsWatched(list.includes(String(id).trim()));
+                    } catch (failure) {
+                      showAlert('No se pudo actualizar la carrera', failure.message || 'Inténtalo de nuevo.');
+                    }
                   }
                 }}
                 activeOpacity={0.8}
@@ -236,10 +247,10 @@ export default function HomeScreen({ navigation }) {
         )}
 
         <View style={styles.quickAccessRow}>
-          <TouchableOpacity accessibilityRole="button" style={styles.quickCard} onPress={() => navigation.navigate('RealidadAumentada')} activeOpacity={0.8}>
-            <Ionicons name="cube-outline" size={20} color={Colors.accentCyan} />
-            <Text style={styles.quickTitle}>Ver Circuito en RA</Text>
-            <Text style={styles.quickSub}>Vista de demostración</Text>
+          <TouchableOpacity accessibilityRole="button" style={styles.quickCard} onPress={() => navigation.navigate('BuscarCarrera')} activeOpacity={0.8}>
+            <Ionicons name="map-outline" size={20} color={Colors.accentCyan} />
+            <Text style={styles.quickTitle}>Explorar trazado OpenF1</Text>
+            <Text style={styles.quickSub}>Buscar una sesión disponible</Text>
           </TouchableOpacity>
           <TouchableOpacity accessibilityRole="button" style={styles.quickCard} onPress={() => navigation.navigate('Comparador')} activeOpacity={0.8}>
             <Ionicons name="stats-chart" size={20} color={Colors.accentOrange} />

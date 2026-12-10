@@ -83,7 +83,11 @@ export default function FavoritosScreen({ navigation }) {
   const toggleAlert = async key => {
     const previous = alerts[key];
     setAlerts(prev => ({ ...prev, [key]: !previous }));
-    if (await LocalStorageManager.guardarAlertas({ [key]: !previous })) return;
+    try {
+      if (await LocalStorageManager.guardarAlertas({ [key]: !previous })) return;
+    } catch (error) {
+      console.warn('[FavoritosScreen] No se pudo guardar la alerta:', error?.message || error);
+    }
     if (mounted.current) setAlerts(prev => ({ ...prev, [key]: previous }));
     showAlert('No se pudo guardar la alerta', 'Se mantuvo el valor anterior. Inténtalo de nuevo.');
   };

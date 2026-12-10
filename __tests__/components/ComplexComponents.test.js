@@ -84,44 +84,11 @@ describe('Pruebas Avanzadas de Componentes Complejos (Bryan - QA Lead)', () => {
     });
   });
 
-  describe('TrackMap - Modos En Vivo vs Demo y trazado', () => {
-    beforeEach(() => {
-      jest.useFakeTimers();
-    });
-
-    afterEach(() => {
-      jest.useRealTimers();
-    });
-
-    test('renderiza el mapa en vivo por defecto con etiquetas reales y pines de curvas', () => {
+  describe('TrackMap', () => {
+    test('sin datos de circuito informa que el trazado real no está disponible', () => {
       render(<TrackMap />);
-
-      // Nombre de circuito por defecto
-      expect(screen.getByText('MARINA BAY STREET CIRCUIT')).toBeTruthy();
-      // Badge en vivo (no demo)
-      expect(screen.getByText('EN VIVO • V12')).toBeTruthy();
-      // Leyendas de corredores en vivo
-      expect(screen.getByText('NOR #4 (P1)')).toBeTruthy();
-      expect(screen.getByText('RUS #63 (P3 ★)')).toBeTruthy();
-      expect(screen.getByText('Zona DRS 1 & 2')).toBeTruthy();
-      // Pines de curvas T7 y T14
-      expect(screen.getByText('T7')).toBeTruthy();
-      expect(screen.getByText('T14')).toBeTruthy();
-    });
-
-    test('cuando isLive=false no avanza el temporizador ni mueve la posición del auto', () => {
-      render(<TrackMap isLive={false} />);
-      
-      const russellMarker = screen.getByText('63');
-      const initialStyle = StyleSheet.flatten(russellMarker.parent.props.style);
-      
-      act(() => {
-        jest.advanceTimersByTime(2500);
-      });
-
-      const updatedStyle = StyleSheet.flatten(russellMarker.parent.props.style);
-      expect(updatedStyle.left).toEqual(initialStyle.left);
-      expect(updatedStyle.top).toEqual(initialStyle.top);
+      expect(screen.getByRole('alert').props.children).toContain('Trazado no disponible');
+      expect(screen.queryByText(/MARINA BAY|RUSSELL|NORRIS|DEMO|EN VIVO/)).toBeNull();
     });
   });
 
@@ -173,19 +140,15 @@ describe('Pruebas Avanzadas de Componentes Complejos (Bryan - QA Lead)', () => {
     });
   });
 
-  describe('TelemetryWidget - Valores por defecto y umbrales dinámicos', () => {
-    test('renderiza todos los valores por defecto sin props suministradas', () => {
+  describe('TelemetryWidget - Estados sin telemetría y umbrales dinámicos', () => {
+    test('no inventa mediciones cuando no recibe props', () => {
       render(<TelemetryWidget />);
 
-      expect(screen.getByText('G. RUSSELL')).toBeTruthy();
-      expect(screen.getByText('Mercedes')).toBeTruthy();
-      expect(screen.getByText('63')).toBeTruthy();
-      expect(screen.getByText('312')).toBeTruthy();
-      expect(screen.getByText('7')).toBeTruthy();
-      expect(screen.getByText('DRS ON')).toBeTruthy();
-      expect(screen.getByText('98%')).toBeTruthy();
-      expect(screen.getByText('0%')).toBeTruthy();
-      expect(screen.getByText('km/h')).toBeTruthy();
+      expect(screen.getByText('Piloto no disponible')).toBeTruthy();
+      expect(screen.getByText('Escudería no disponible')).toBeTruthy();
+      expect(screen.getByText('UNIDAD NO DISPONIBLE')).toBeTruthy();
+      expect(screen.getByText('DRS —')).toBeTruthy();
+      expect(screen.queryByText(/Russell|Mercedes|312|DRS ON/)).toBeNull();
     });
 
     test('renderiza telemetría en estado de frenada extrema con DRS inactivo', () => {

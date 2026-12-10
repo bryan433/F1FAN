@@ -10,8 +10,8 @@ const telemetry = {
   speed: 220, gear: 6, drs: false, throttle: 75, brake: 25,
 };
 
-test('muestra la identidad y las mediciones recibidas, con km/h como unidad predeterminada', () => {
-  render(<TelemetryWidget {...telemetry} />);
+test('muestra la identidad y las mediciones recibidas con la unidad suministrada', () => {
+  render(<TelemetryWidget {...telemetry} unit="km/h" />);
   expect(screen.getByText('A. Prueba')).toBeTruthy();
   expect(screen.getByText('Equipo sintético')).toBeTruthy();
   expect(screen.getByText('101')).toBeTruthy();
@@ -36,13 +36,12 @@ test('actualiza lecturas, estado DRS y unidad sin sustituir ceros por valores de
   expect(StyleSheet.flatten(screen.getByText('DRS ON').props.style)).toMatchObject({ color: Colors.accentGreen });
 });
 
-test('una lectura parcial conserva los datos suministrados junto a los valores heredados de demostración', () => {
+test('una lectura parcial conserva los datos suministrados y marca lo demás como no disponible', () => {
   render(<TelemetryWidget driverName="Piloto de demostración" teamName="Equipo de demostración" speed={0} />);
   expect(screen.getByText('Piloto de demostración')).toBeTruthy();
   expect(screen.getByText('Equipo de demostración')).toBeTruthy();
   expect(screen.getByText('0')).toBeTruthy();
-  expect(screen.getByText('DRS ON')).toBeTruthy();
-  expect(screen.getByText('98%')).toBeTruthy();
-  expect(screen.getByText('0%')).toBeTruthy();
-  // Caracteriza los valores predeterminados actuales, sin presentarlos como mediciones reales.
+  expect(screen.getByText('DRS —')).toBeTruthy();
+  expect(screen.getByText('UNIDAD NO DISPONIBLE')).toBeTruthy();
+  expect(screen.queryByText(/98%|DRS ON/)).toBeNull();
 });

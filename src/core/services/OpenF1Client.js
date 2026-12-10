@@ -31,9 +31,24 @@ export function buildQueryString(params = {}) {
 class OpenF1Client {
   constructor() {
     this.baseUrl = 'https://api.openf1.org/v1';
-    this.requestQueue = [];
+    this.requestQueue = Promise.resolve();
     this.lastRequestTimestamp = 0;
     this.minIntervalMs = 2100; // ~28 peticiones por minuto como máximo para respetar RNF-02
+  }
+
+  async waitForRequestSlot() {
+    let release;
+    const previous = this.requestQueue;
+    this.requestQueue = new Promise(resolve => { release = resolve; });
+    await previous;
+
+    try {
+      const waitMs = this.minIntervalMs - (Date.now() - this.lastRequestTimestamp);
+      if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
+      this.lastRequestTimestamp = Date.now();
+    } finally {
+      release();
+    }
   }
 
   /**
@@ -42,12 +57,7 @@ class OpenF1Client {
    * @param {object} params 
    */
   async fetchWithRateLimit(endpoint, params = {}) {
-    const now = Date.now();
-    const timeSinceLast = now - this.lastRequestTimestamp;
-    if (timeSinceLast < this.minIntervalMs) {
-      await new Promise(resolve => setTimeout(resolve, this.minIntervalMs - timeSinceLast));
-    }
-    this.lastRequestTimestamp = Date.now();
+    await this.waitForRequestSlot();
 
     const queryString = buildQueryString(params);
     const url = `${this.baseUrl}${endpoint}${queryString ? `?${queryString}` : ''}`;
@@ -88,7 +98,10 @@ class OpenF1Client {
    * Endpoint: /meetings?year=YYYY
    * @param {number} year 
    */
-  async getMeetings(year = 2024) {
+  async getMeetings(year) {
+    if (!Number.isInteger(Number(year)) || Number(year) < 2023) {
+      throw new Error('Temporada OpenF1 no válida.');
+    }
     return this.fetchWithRateLimit('/meetings', { year });
   }
 
@@ -114,7 +127,10 @@ class OpenF1Client {
    * Obtiene la clasificación general del campeonato de pilotos
    * Endpoint: /championship_drivers
    */
-  async getDriverStandings(year = 2024) {
+  async getDriverStandings(year) {
+    if (!Number.isInteger(Number(year)) || Number(year) < 2023) {
+      throw new Error('Temporada OpenF1 no válida.');
+    }
     return this.fetchWithRateLimit('/championship_drivers', { year });
   }
 
@@ -122,7 +138,10 @@ class OpenF1Client {
    * Obtiene la clasificación general del campeonato de constructores
    * Endpoint: /championship_teams
    */
-  async getTeamStandings(year = 2024) {
+  async getTeamStandings(year) {
+    if (!Number.isInteger(Number(year)) || Number(year) < 2023) {
+      throw new Error('Temporada OpenF1 no válida.');
+    }
     return this.fetchWithRateLimit('/championship_teams', { year });
   }
 
@@ -133,6 +152,22 @@ class OpenF1Client {
    */
   async getLaps(params = {}) {
     return this.fetchWithRateLimit('/laps', params);
+  }
+
+  /**
+   * Obtiene observaciones meteorológicas de una sesión.
+   * Endpoint: /weather?session_key=ID
+   */
+  async getWeather(params = {}) {
+    return this.fetchWithRateLimit('/weather', params);
+  }
+
+  /**
+   * Obtiene mensajes de dirección de carrera de una sesión.
+   * Endpoint: /race_control?session_key=ID
+   */
+  async getRaceControl(params = {}) {
+    return this.fetchWithRateLimit('/race_control', params);
   }
 
   /**

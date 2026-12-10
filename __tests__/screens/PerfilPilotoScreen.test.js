@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import PerfilPilotoScreen from '../../src/features/standings/screens/PerfilPilotoScreen';
 import LocalStorageManager from '../../src/core/storage/LocalStorageManager';
+import F1DataService from '../../src/core/services/F1DataService';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@expo/vector-icons', () => {
@@ -32,10 +33,9 @@ test('RF-05 conserva la imagen recibida y no inventa podios, victorias ni histor
   open();
   await act(async () => {});
   expect(screen.getByLabelText('Foto de Ana Ensayo').props.source).toEqual({ uri: driver.urlFoto });
-  expect(screen.getByText('RENDIMIENTO EN EL CAMPEONATO 2026')).toBeTruthy();
+  expect(screen.getByText('CAMPEONATO 2026')).toBeTruthy();
   expect(screen.getAllByText('0')).toHaveLength(2);
-  expect(screen.getByText('No disponible')).toBeTruthy();
-  expect(screen.getByText('Historial reciente no disponible en esta clasificación.')).toBeTruthy();
+  expect(screen.getByText('El historial individual no está disponible en la fuente conectada.')).toBeTruthy();
   expect(screen.queryByText(/Singapur|2024|DATOS SIMULADOS/)).toBeNull();
 });
 
@@ -103,10 +103,9 @@ test('un fallo al persistir no marca éxito ni altera favoritos existentes', asy
   expect(await AsyncStorage.getItem(collectionKey)).toBe(before);
 });
 
-test('los datos del catálogo legado se identifican como demostración y conservan su pantalla', async () => {
+test('un piloto fuera de la clasificación actual se muestra como no disponible', async () => {
+  jest.spyOn(F1DataService, 'getDriverById').mockResolvedValue(null);
   render(<PerfilPilotoScreen route={{ params: { driverId: 63 } }} navigation={nav} />);
-  await act(async () => {});
-  expect(screen.getByText('PERFIL DE DEMOSTRACIÓN — ESTADÍSTICAS SIMULADAS')).toBeTruthy();
-  expect(screen.getByText('HISTORIAL DE DEMOSTRACIÓN — DATOS SIMULADOS')).toBeTruthy();
-  expect(screen.getByText('Singapur')).toBeTruthy();
+  expect(await screen.findByText('Piloto no disponible')).toBeTruthy();
+  expect(screen.queryByText('Singapur')).toBeNull();
 });

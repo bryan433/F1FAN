@@ -17,7 +17,10 @@ jest.mock('@expo/vector-icons', () => {
 });
 jest.mock('../../src/core/services/OpenF1Client', () => ({
   __esModule: true,
-  default: { getSessionResults: jest.fn(), getDrivers: jest.fn() },
+  default: {
+    getSessionResults: jest.fn(), getDrivers: jest.fn(), getLaps: jest.fn(),
+    getWeather: jest.fn(), getRaceControl: jest.fn(),
+  },
 }));
 
 describe('Integración de ajustes funcionales y notas en GP', () => {
@@ -27,21 +30,24 @@ describe('Integración de ajustes funcionales y notas en GP', () => {
     await AsyncStorage.clear();
     jest.clearAllMocks();
     jest.spyOn(F1DataService, 'getLiveTiming').mockResolvedValue([]);
+    OpenF1Client.getLaps.mockResolvedValue([]);
+    OpenF1Client.getWeather.mockResolvedValue([]);
+    OpenF1Client.getRaceControl.mockResolvedValue([]);
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  test('LiveScreen aplica unidades mph y Modo Experto desde LocalStorageManager', async () => {
+  test('LiveScreen no inventa telemetría aunque haya unidades y Modo Experto configurados', async () => {
     await LocalStorageManager.guardarAjustes({ unidades: 'mph', modoExperto: true });
     render(<LiveScreen navigation={nav()} />);
 
     fireEvent.press(screen.getByText('TELEMETRIA'));
 
-    expect(await screen.findByText('mph')).toBeTruthy();
-    expect(screen.getByText('194')).toBeTruthy(); // 312 km/h -> 194 mph
-    expect(screen.getByText('MICRO-SECTORES Y ANÁLISIS (MODO EXPERTO)')).toBeTruthy();
+    expect(await screen.findByText(/Telemetría no disponible/)).toBeTruthy();
+    expect(screen.queryByText('mph')).toBeNull();
+    expect(screen.queryByText(/MODO EXPERTO/)).toBeNull();
   });
 
   test('DetalleGPScreen guarda nota personal y aplica Modo Anti-Spoilers con botón revelar', async () => {
@@ -51,6 +57,16 @@ describe('Integración de ajustes funcionales y notas en GP', () => {
     ]);
     OpenF1Client.getDrivers.mockResolvedValue([
       { session_key: 7782, driver_number: 63, full_name: 'George Russell', team_name: 'Mercedes', team_colour: '00D2BE' },
+    ]);
+    OpenF1Client.getLaps.mockResolvedValue([
+      { session_key: 7782, meeting_key: 1143, driver_number: 63, lap_number: 4, lap_duration: 76.123 },
+    ]);
+    OpenF1Client.getWeather.mockResolvedValue([
+      { session_key: 7782, meeting_key: 1143, date: '2024-03-02T16:00:00+00:00', air_temperature: 21.7 },
+    ]);
+    OpenF1Client.getRaceControl.mockResolvedValue([
+      { session_key: 7782, meeting_key: 1143, date: '2024-03-02T16:15:00+00:00',
+        category: 'SafetyCar', lap_number: 5, message: 'SAFETY CAR DEPLOYED' },
     ]);
     const meeting = {
       source: 'openf1',
@@ -74,9 +90,11 @@ describe('Integración de ajustes funcionales y notas en GP', () => {
     fireEvent.press(screen.getByText('Carrera'));
     expect(await screen.findByText('Modo Anti-Spoilers activo')).toBeTruthy();
     expect(screen.queryByText('George Russell')).toBeNull();
+    expect(screen.queryByText('SAFETY CAR DEPLOYED')).toBeNull();
 
     // Revelar resultados
     fireEvent.press(screen.getByText('Revelar resultados'));
-    expect(await screen.findByText('George Russell')).toBeTruthy();
+    expect(await screen.findAllByText('George Russell')).toHaveLength(2);
+    expect(await screen.findByText('SAFETY CAR DEPLOYED')).toBeTruthy();
   });
 });

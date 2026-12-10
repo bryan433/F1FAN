@@ -150,8 +150,8 @@ test('utiliza las rutas registradas para calendario, detalle, recursos y accesos
   expect(navigation.navigate).toHaveBeenLastCalledWith('Más');
   fireEvent.press(screen.getByText('Comparador'));
   expect(navigation.navigate).toHaveBeenLastCalledWith('Comparador');
-  fireEvent.press(screen.getByText('Ver Circuito en RA'));
-  expect(navigation.navigate).toHaveBeenLastCalledWith('RealidadAumentada');
+  fireEvent.press(screen.getByText('Explorar trazado OpenF1'));
+  expect(navigation.navigate).toHaveBeenLastCalledWith('BuscarCarrera');
   fireEvent.press(screen.getByLabelText('Abrir perfil de usuario'));
   expect(navigation.navigate).toHaveBeenLastCalledWith('Perfil');
 });

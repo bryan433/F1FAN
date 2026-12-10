@@ -172,7 +172,10 @@ describe('IU-03: un interruptor no pisa las preferencias guardadas si falló la 
     fireEvent(interruptor, 'valueChange', !interruptor.props.value);
     await vaciarMicrotareas();
 
-    expect(await leerJSON(clave)).toEqual({ ...guardado, ...cambio });
+    const persisted = await leerJSON(clave);
+    const { updatedAt, ...preferences } = persisted;
+    expect(preferences).toEqual({ ...guardado, ...cambio });
+    if (clave === CLAVES.ajustes) expect(Number.isFinite(updatedAt)).toBe(true);
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 });

@@ -44,7 +44,7 @@ function etiquetaDeSeccion({ estado, temporada, cantidad, buscando }) {
 
 /**
  * Busca Grandes Premios en OpenF1 por temporada y texto, y abre el seleccionado
- * en la vista de realidad aumentada simulada con su trazado real.
+ * para consultar y mostrar su geometría de pista.
  */
 export default function BuscarCarreraScreen({ navigation }) {
   const temporadas = useMemo(() => getSearchableSeasons(Date.now()), []);
@@ -59,7 +59,7 @@ export default function BuscarCarreraScreen({ navigation }) {
   const reducir = useReduceMotion();
   const desplazamientoY = useRef(new Animated.Value(0)).current;
 
-  // La pila mantiene esta pantalla montada bajo la de realidad aumentada con el detalle abierto:
+  // La pila mantiene esta pantalla montada bajo la vista del trazado con el detalle abierto:
   // sin el foco, la hoja no debe consumir el botón Atrás de Android destinado a esa pantalla.
   useEffect(() => {
     if (typeof navigation.addListener !== 'function') return undefined;
@@ -97,7 +97,7 @@ export default function BuscarCarreraScreen({ navigation }) {
     setSeleccionado(meeting);
   };
 
-  const verEnRealidadAumentada = () => {
+  const verTrazado = () => {
     if (seleccionado) navigation.navigate('RealidadAumentada', { meeting: seleccionado });
   };
 
@@ -229,7 +229,7 @@ export default function BuscarCarreraScreen({ navigation }) {
         testID="detalle-carrera"
         capturarAtras={enfocada}
       >
-        {seleccionado && <DetalleCarrera meeting={seleccionado} onVerAR={verEnRealidadAumentada} />}
+        {seleccionado && <DetalleCarrera meeting={seleccionado} onVerTrazado={verTrazado} />}
       </BottomSheet>
     </View>
   );
@@ -355,7 +355,7 @@ function DatoDetalle({ icono, texto }) {
   );
 }
 
-function DetalleCarrera({ meeting, onVerAR }) {
+function DetalleCarrera({ meeting, onVerTrazado }) {
   const fecha = fechaChile(meeting.date_start);
   const aviso = avisoDeDisponibilidad(meeting, Date.now());
   return (
@@ -375,9 +375,9 @@ function DetalleCarrera({ meeting, onVerAR }) {
           <Text style={styles.detailNoteText}>{aviso}</Text>
         </View>
       ) : null}
-      <PressableScale accessibilityRole="button" accessibilityLabel="Ver en realidad aumentada" style={styles.arButton} onPress={onVerAR}>
-        <Ionicons name="cube" size={18} color="#000000" style={styles.arButtonIcon} />
-        <Text style={styles.arButtonText}>Ver en realidad aumentada</Text>
+      <PressableScale accessibilityRole="button" accessibilityLabel="Ver trazado OpenF1" style={styles.trackButton} onPress={onVerTrazado}>
+        <Ionicons name="map-outline" size={18} color="#000000" style={styles.trackButtonIcon} />
+        <Text style={styles.trackButtonText}>Ver trazado OpenF1</Text>
       </PressableScale>
     </View>
   );
@@ -669,7 +669,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
-  arButton: {
+  trackButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -678,10 +678,10 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: Colors.accentCyan,
   },
-  arButtonIcon: {
+  trackButtonIcon: {
     marginRight: 8,
   },
-  arButtonText: {
+  trackButtonText: {
     color: '#000000',
     fontSize: 16,
     fontWeight: '800',

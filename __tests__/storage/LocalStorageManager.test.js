@@ -171,29 +171,31 @@ describe('LocalStorageManager', () => {
 
 
     test('agrega y elimina escuderías favoritas', async () => {
-        // Verificamos los valores predeterminados
+        // Una instalación nueva no selecciona escuderías de demostración.
         const iniciales =
         await LocalStorageManager.obtenerEscuderiasFavoritas();
 
-        expect(iniciales).toEqual(['mercedes', 'mclaren']);
+        expect(iniciales).toEqual([]);
 
-        // Quitamos Mercedes de los favoritos
-        const sinMercedes =
+        const conMercedes =
         await LocalStorageManager.toggleEscuderiaFavorita('mercedes');
 
-        expect(sinMercedes).toEqual(['mclaren']);
+        expect(conMercedes).toEqual(['mercedes']);
 
-        // Agregamos Ferrari a los favoritos
+        // Agregamos Ferrari y quitamos Mercedes.
         const conFerrari =
         await LocalStorageManager.toggleEscuderiaFavorita('ferrari');
 
-        expect(conFerrari).toEqual(['mclaren', 'ferrari']);
+        expect(conFerrari).toEqual(['mercedes', 'ferrari']);
+        const sinMercedes =
+        await LocalStorageManager.toggleEscuderiaFavorita('mercedes');
+        expect(sinMercedes).toEqual(['ferrari']);
 
         // Comprobamos que los cambios quedaron almacenados
         const guardadas =
         await LocalStorageManager.obtenerEscuderiasFavoritas();
 
-        expect(guardadas).toEqual(['mclaren', 'ferrari']);
+        expect(guardadas).toEqual(['ferrari']);
     });
 
 

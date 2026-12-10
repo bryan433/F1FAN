@@ -14,6 +14,22 @@ describe('AuthService', () => {
     AuthService.isAuthenticated = false;
     AuthService.token = null;
     AuthService._profileSyncedForUid = null;
+    AuthService._sessionEpoch = 0;
+    AuthService._authTransitionId = 0;
+    AuthService._getCurrentUserSeq = 0;
+    AuthService._committedUserReq = 0;
+    AuthService._syncQueueByUid = new Map();
+    AuthService._authMutationQueue = Promise.resolve();
+    AuthService._logoutPromise = null;
+    AuthService._logoutInProgress = false;
+    AuthService.profileSyncError = null;
+    AuthService.currentUser = {
+      id: 'guest_user',
+      nombre: 'Aficionado',
+      email: null,
+      isGuest: true,
+      tag: '@f1fan',
+    };
     await AsyncStorage.clear();
   });
 
@@ -363,5 +379,530 @@ describe('AuthService', () => {
     expect(res.ok).toBe(false);
     expect(res.error).toContain('No se pudo leer localmente (piloto)');
     expect(deleteSpy).not.toHaveBeenCalled();
+  });
+
+  test('sincronización retrasada de usuario A se cancela si usuario B inicia sesión antes de completar (B2)', async () => {
+    let resolveSelectA;
+    let notifySelectStarted;
+    const selectStarted = new Promise((resolve) => {
+      notifySelectStarted = resolve;
+    });
+
+    jest.spyOn(supabase.auth, 'getUser').mockResolvedValue({
+      data: { user: { id: 'uid-A-delay', email: 'a@f1fan.cl' } },
+    });
+    await LocalStorageManager.activarEspacioUsuario('uid-A-delay');
+
+    jest.spyOn(supabase, 'from').mockImplementation((table) => {
+      if (table !== 'favoritos') return { upsert: jest.fn().mockResolvedValue({ error: null }) };
+      return {
+        select: jest.fn(() => ({
+          eq: jest.fn((col, uid) => {
+            if (uid === 'uid-A-delay') {
+              notifySelectStarted();
+              return new Promise((resolve) => {
+                resolveSelectA = resolve;
+              });
+            }
+            return Promise.resolve({ data: [], error: null });
+          }),
+        })),
+        upsert: jest.fn().mockResolvedValue({ error: null }),
+        delete: jest.fn(),
+      };
+    });
+
+    const syncA = AuthService.sincronizarFavoritosConSupabase();
+    await selectStarted;
+
+    jest.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({
+      data: {
+        user: { id: 'uid-B-fast', email: 'b@f1fan.cl', user_metadata: { nombre: 'User B' } },
+        session: { access_token: 'jwt-B' },
+      },
+      error: null,
+    });
+    jest.spyOn(supabase.auth, 'getUser').mockResolvedValue({
+      data: { user: { id: 'uid-B-fast', email: 'b@f1fan.cl', user_metadata: { nombre: 'User B' } } },
+    });
+    await AuthService.login('b@f1fan.cl', 'Clave123');
+
+    resolveSelectA({
+      data: [
+        { tipo: 'piloto', item_id: '44' },
+        { tipo: 'resena_gp', item_id: JSON.stringify({ id: '2026:1', rating: 5, nota: 'De A', timestamp: 9000 }) },
+      ],
+      error: null,
+    });
+
+    const resA = await syncA;
+    expect(resA.ok).toBe(false);
+    expect(resA.cancelled).toBe(true);
+    expect(await LocalStorageManager.obtenerFavoritos()).toEqual([]);
+    expect(await LocalStorageManager.obtenerCalificacionesCarreras()).toEqual({});
+  });
+
+  test('con replaceRemote: true, colecciones locales inexistentes (present: false) restauran favoritos en vez de borrarlos (B3)', async () => {
+    jest.spyOn(supabase.auth, 'getUser').mockResolvedValue({
+      data: { user: { id: 'uid-present-false', email: 'pf@f1fan.cl' } },
+    });
+    await LocalStorageManager.activarEspacioUsuario('uid-present-false');
+
+    const deleteSpy = jest.fn();
+    jest.spyOn(supabase, 'from').mockImplementation((table) => {
+      if (table !== 'favoritos') return { upsert: jest.fn().mockResolvedValue({ error: null }) };
+      return {
+        select: jest.fn(() => ({
+          eq: jest.fn().mockResolvedValue({
+            data: [
+              { tipo: 'piloto', item_id: '81' },
+              { tipo: 'escuderia', item_id: 'ferrari' },
+              { tipo: 'carrera_vista', item_id: '2026:2' },
+            ],
+            error: null,
+          }),
+        })),
+        upsert: jest.fn().mockResolvedValue({ error: null }),
+        delete: deleteSpy,
+      };
+    });
+
+    const res = await AuthService.sincronizarFavoritosConSupabase({ replaceRemote: true });
+    expect(res.ok).toBe(true);
+    expect(deleteSpy).not.toHaveBeenCalled();
+    expect(await LocalStorageManager.obtenerFavoritos()).toContain(81);
+    expect(await LocalStorageManager.obtenerEscuderiasFavoritas()).toContain('ferrari');
+    expect(await LocalStorageManager.obtenerCarrerasVistas()).toContain('2026:2');
+  });
+
+  test('si falla la escritura local de cualquier dominio durante la sincronización, devuelve ok: false (B3)', async () => {
+    const domains = [
+      { keyFrag: 'favorite_drivers', row: { tipo: 'piloto', item_id: '16' } },
+      { keyFrag: 'favorite_teams', row: { tipo: 'escuderia', item_id: 'mclaren' } },
+      { keyFrag: 'watched_races', row: { tipo: 'carrera_vista', item_id: '2026:3' } },
+      { keyFrag: 'race_reviews', row: { tipo: 'resena_gp', item_id: JSON.stringify({ id: '2026:3', rating: 4, nota: 'Boa', timestamp: 2000 }) } },
+      { keyFrag: 'settings', row: { tipo: 'ajustes_usuario', item_id: JSON.stringify({ modoExperto: true }) } },
+    ];
+
+    for (let i = 0; i < domains.length; i += 1) {
+      const uid = `uid-write-fail-${i}`;
+      jest.spyOn(supabase.auth, 'getUser').mockResolvedValue({
+        data: { user: { id: uid, email: `wf${i}@f1fan.cl` } },
+      });
+      await LocalStorageManager.activarEspacioUsuario(uid);
+
+      jest.spyOn(supabase, 'from').mockImplementation((table) => {
+        if (table !== 'favoritos') return { upsert: jest.fn().mockResolvedValue({ error: null }) };
+        return {
+          select: jest.fn(() => ({
+            eq: jest.fn().mockResolvedValue({ data: [domains[i].row], error: null }),
+          })),
+          upsert: jest.fn().mockResolvedValue({ error: null }),
+          delete: jest.fn(() => ({ in: jest.fn(() => ({ eq: jest.fn().mockResolvedValue({ error: null }) })) })),
+        };
+      });
+
+      const prevSetImpl = AsyncStorage.setItem.getMockImplementation();
+      const setItemSpy = jest.spyOn(AsyncStorage, 'setItem').mockImplementation(async (key, val) => {
+        if (String(key).includes(domains[i].keyFrag)) throw new Error('Disk full');
+        return prevSetImpl ? prevSetImpl(key, val) : undefined;
+      });
+
+      try {
+        const res = await AuthService.sincronizarFavoritosConSupabase();
+        expect(res.ok).toBe(false);
+      } finally {
+        setItemSpy.mockImplementation(prevSetImpl);
+      }
+    }
+  });
+
+  test('la migración desde invitado conserva el perfil personalizado sin dejarlo en invitado', async () => {
+    await LocalStorageManager.activarEspacioUsuario(null);
+    await LocalStorageManager.guardarPerfil({ nombre: 'Carlos Invitado', apodo: '@carlosf1' });
+
+    jest.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({
+      data: {
+        user: { id: 'uid-migrated-prof', email: 'carlos@f1fan.cl', user_metadata: {} },
+        session: { access_token: 'jwt-mp' },
+      },
+      error: null,
+    });
+    jest.spyOn(supabase.auth, 'getUser').mockResolvedValue({
+      data: { user: { id: 'uid-migrated-prof', email: 'carlos@f1fan.cl', user_metadata: {} } },
+    });
+    jest.spyOn(supabase, 'from').mockImplementation(() => ({
+      select: jest.fn(() => ({ eq: jest.fn().mockResolvedValue({ data: [], error: null }) })),
+      upsert: jest.fn().mockResolvedValue({ error: null }),
+    }));
+
+    await AuthService.login('carlos@f1fan.cl', 'Clave123');
+    const perfilUsuario = await LocalStorageManager.obtenerPerfil();
+    expect(perfilUsuario.nombre).toBe('Carlos Invitado');
+    expect(perfilUsuario.apodo).toBe('@carlosf1');
+    expect(await AsyncStorage.getItem(LocalStorageManager.USER_PROFILE_KEY)).toBeNull();
+
+    await AuthService.logout();
+    const perfilInvitado = await LocalStorageManager.obtenerPerfil();
+    expect(perfilInvitado.nombre).not.toBe('Carlos Invitado');
+  });
+
+  test('una respuesta tardía de getCurrentUser() para A no reactiva su scope después de iniciar sesión como B', async () => {
+    let resolveGetUserA;
+    let notifyGetUserStarted;
+    const getUserStarted = new Promise((resolve) => { notifyGetUserStarted = resolve; });
+
+    jest.spyOn(supabase.auth, 'getUser').mockImplementation(() => {
+      notifyGetUserStarted();
+      return new Promise((resolve) => { resolveGetUserA = resolve; });
+    });
+
+    const pendingA = AuthService.getCurrentUser();
+    await getUserStarted;
+
+    jest.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({
+      data: {
+        user: { id: 'uid-B-current', email: 'b@f1fan.cl', user_metadata: { nombre: 'Usuario B' } },
+        session: { access_token: 'jwt-B' },
+      },
+      error: null,
+    });
+    jest.spyOn(supabase.auth, 'getUser').mockResolvedValue({
+      data: { user: { id: 'uid-B-current', email: 'b@f1fan.cl', user_metadata: { nombre: 'Usuario B' } } },
+    });
+    jest.spyOn(supabase, 'from').mockImplementation(() => ({
+      select: jest.fn(() => ({ eq: jest.fn().mockResolvedValue({ data: [], error: null }) })),
+      upsert: jest.fn().mockResolvedValue({ error: null }),
+    }));
+
+    await AuthService.login('b@f1fan.cl', 'Clave123');
+    expect(AuthService.currentUser.id).toBe('uid-B-current');
+    expect(LocalStorageManager._storageScope).toBe('uid-B-current');
+
+    resolveGetUserA({
+      data: { user: { id: 'uid-A-stale', email: 'a@f1fan.cl', user_metadata: { nombre: 'Usuario A' } } },
+    });
+    const resultA = await pendingA;
+    expect(resultA.id).toBe('uid-B-current');
+    expect(AuthService.currentUser.id).toBe('uid-B-current');
+    expect(LocalStorageManager._storageScope).toBe('uid-B-current');
+  });
+
+  test('logout() invalida de inmediato la sesión local y cancela sincronizaciones en vuelo aunque signOut() demore', async () => {
+    let resolveSelectA;
+    let notifySelectStarted;
+    const selectStarted = new Promise((resolve) => { notifySelectStarted = resolve; });
+    let resolveSignOut;
+    let notifySignOutStarted;
+    const signOutStarted = new Promise((resolve) => { notifySignOutStarted = resolve; });
+
+    jest.spyOn(supabase.auth, 'getUser').mockResolvedValue({
+      data: { user: { id: 'uid-logout-race', email: 'a@f1fan.cl' } },
+    });
+    jest.spyOn(supabase.auth, 'signOut').mockImplementation(() => {
+      notifySignOutStarted();
+      return new Promise((resolve) => { resolveSignOut = resolve; });
+    });
+
+    const upsertSpy = jest.fn().mockResolvedValue({ error: null });
+    const deleteSpy = jest.fn();
+    jest.spyOn(supabase, 'from').mockImplementation((table) => {
+      if (table !== 'favoritos') return { upsert: jest.fn().mockResolvedValue({ error: null }) };
+      return {
+        select: jest.fn(() => ({
+          eq: jest.fn(() => {
+            notifySelectStarted();
+            return new Promise((resolve) => { resolveSelectA = resolve; });
+          }),
+        })),
+        upsert: upsertSpy,
+        delete: deleteSpy,
+      };
+    });
+
+    await LocalStorageManager.activarEspacioUsuario('uid-logout-race');
+    await LocalStorageManager.guardarFavorito(1, { idPiloto: 1, codigo: 'VER' });
+
+    const syncPromise = AuthService.sincronizarFavoritosConSupabase({ replaceRemote: true });
+    await selectStarted;
+
+    const logoutPromise = AuthService.logout();
+    expect(AuthService.isAuthenticated).toBe(false);
+    expect(AuthService.currentUser.isGuest).toBe(true);
+
+    resolveSelectA({ data: [{ tipo: 'piloto', item_id: '44' }], error: null });
+    const syncRes = await syncPromise;
+    expect(syncRes.ok).toBe(false);
+    expect(syncRes.cancelled).toBe(true);
+    expect(upsertSpy).not.toHaveBeenCalled();
+    expect(deleteSpy).not.toHaveBeenCalled();
+
+    await signOutStarted;
+    resolveSignOut({ error: null });
+    await logoutPromise;
+  });
+
+  test('login iniciado durante logout espera signOut y no cierra la sesión nueva', async () => {
+    let resolveSignOut;
+    let notifySignOutStarted;
+    const signOutStarted = new Promise((resolve) => { notifySignOutStarted = resolve; });
+    const signIn = jest.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({
+      data: {
+        user: { id: 'uid-after-logout', email: 'b@f1fan.cl', user_metadata: { nombre: 'Usuario B' } },
+        session: { access_token: 'jwt-B' },
+      },
+      error: null,
+    });
+    jest.spyOn(supabase.auth, 'signOut').mockImplementation(() => {
+      notifySignOutStarted();
+      return new Promise((resolve) => { resolveSignOut = resolve; });
+    });
+    jest.spyOn(supabase.auth, 'getUser').mockResolvedValue({
+      data: { user: { id: 'uid-after-logout', email: 'b@f1fan.cl', user_metadata: { nombre: 'Usuario B' } } },
+    });
+    jest.spyOn(supabase, 'from').mockImplementation((table) => ({
+      select: jest.fn(() => ({ eq: jest.fn().mockResolvedValue({ data: [], error: null }) })),
+      upsert: jest.fn().mockResolvedValue({ error: null }),
+    }));
+
+    const logoutPromise = AuthService.logout();
+    await signOutStarted;
+    const loginPromise = AuthService.login('b@f1fan.cl', 'Clave123');
+    await Promise.resolve();
+    expect(signIn).not.toHaveBeenCalled();
+
+    resolveSignOut({ error: null });
+    await logoutPromise;
+    const user = await loginPromise;
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(user.id).toBe('uid-after-logout');
+    expect(AuthService.currentUser.id).toBe('uid-after-logout');
+    expect(AuthService.isAuthenticated).toBe(true);
+  });
+
+  test('el perfil invitado migrado no sobrescribe el nombre real de una cuenta existente ni se sube a perfiles', async () => {
+    await LocalStorageManager.activarEspacioUsuario(null);
+    await LocalStorageManager.guardarPerfil({ nombre: 'Carlos Invitado', tag: '@inv' });
+
+    const upsertedPerfiles = [];
+    jest.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({
+      data: {
+        user: { id: 'uid-real-account', email: 'real@f1fan.cl', user_metadata: { nombre: 'Carlos Real' } },
+        session: { access_token: 'jwt-real' },
+      },
+      error: null,
+    });
+    jest.spyOn(supabase.auth, 'getUser').mockResolvedValue({
+      data: { user: { id: 'uid-real-account', email: 'real@f1fan.cl', user_metadata: { nombre: 'Carlos Real' } } },
+    });
+    jest.spyOn(supabase, 'from').mockImplementation((table) => {
+      if (table === 'perfiles') {
+        return {
+          select: jest.fn(() => ({ eq: jest.fn().mockResolvedValue({ data: [{ nombre: 'Carlos Real' }], error: null }) })),
+          upsert: jest.fn(async (row) => { upsertedPerfiles.push(row); return { error: null }; }),
+        };
+      }
+      return {
+        select: jest.fn(() => ({ eq: jest.fn().mockResolvedValue({ data: [], error: null }) })),
+        upsert: jest.fn().mockResolvedValue({ error: null }),
+      };
+    });
+
+    const logged = await AuthService.login('real@f1fan.cl', 'Clave123');
+    expect(logged.nombre).toBe('Carlos Real');
+    expect(upsertedPerfiles.some((p) => p.nombre === 'Carlos Invitado')).toBe(false);
+
+    const localAfter = await LocalStorageManager.obtenerPerfil();
+    expect(localAfter.nombre).toBe('Carlos Real');
+    expect(localAfter.apodo).toBe('Carlos Invitado');
+  });
+
+  test('errores { error } devueltos por perfiles.upsert() no marcan el perfil como sincronizado', async () => {
+    jest.spyOn(supabase.auth, 'getUser').mockResolvedValue({
+      data: { user: { id: 'uid-perfil-err', email: 'pe@f1fan.cl', user_metadata: { nombre: 'Fan' } } },
+    });
+    jest.spyOn(supabase, 'from').mockImplementation((table) => {
+      if (table === 'perfiles') {
+        return {
+          upsert: jest.fn().mockResolvedValue({ error: { message: 'RLS denegado en perfiles' } }),
+        };
+      }
+      return {
+        select: jest.fn(() => ({ eq: jest.fn().mockResolvedValue({ data: [], error: null }) })),
+        upsert: jest.fn().mockResolvedValue({ error: null }),
+      };
+    });
+
+    await AuthService.getCurrentUser();
+    expect(AuthService._profileSyncedForUid).toBeNull();
+
+    const updateRes = await AuthService.updateProfileName('Otro Nombre');
+    expect(updateRes.ok).toBe(false);
+    expect(AuthService._profileSyncedForUid).toBeNull();
+  });
+
+  test('dos sincronizaciones concurrentes se serializan por UID y no dejan ajustes remotos contradictorios', async () => {
+    const uid = 'uid-concurrent-settings';
+    await LocalStorageManager.activarEspacioUsuario(uid);
+    await LocalStorageManager.guardarAjustes({ modoExperto: false, unidades: 'km/h' }, uid, 100);
+
+    let remoteRows = [
+      {
+        usuario_id: uid,
+        tipo: 'ajustes_usuario',
+        item_id: JSON.stringify({ modoExperto: true, evitarSpoilers: false, unidades: 'km/h', horaChilenaActivada: true, updatedAt: 50 }),
+      },
+    ];
+    let resolveFirstSelect;
+    let notifyFirstSelect;
+    const firstSelectStarted = new Promise((resolve) => { notifyFirstSelect = resolve; });
+    let selectCount = 0;
+
+    jest.spyOn(supabase.auth, 'getUser').mockResolvedValue({
+      data: { user: { id: uid, email: 'sync@f1fan.cl' } },
+    });
+    jest.spyOn(supabase, 'from').mockImplementation((table) => {
+      if (table !== 'favoritos') return { upsert: jest.fn().mockResolvedValue({ error: null }) };
+      return {
+        select: jest.fn(() => ({
+          eq: jest.fn(() => {
+            selectCount += 1;
+            if (selectCount === 1) {
+              notifyFirstSelect();
+              return new Promise((resolve) => { resolveFirstSelect = resolve; });
+            }
+            return Promise.resolve({ data: remoteRows.map(r => ({ ...r })), error: null });
+          }),
+        })),
+        upsert: jest.fn(async (rows) => {
+          for (const row of rows) {
+            if (!remoteRows.some(r => r.tipo === row.tipo && r.item_id === row.item_id)) {
+              remoteRows.push(row);
+            }
+          }
+          return { error: null };
+        }),
+        delete: jest.fn(() => ({
+          eq: jest.fn(() => ({
+            eq: jest.fn(() => ({
+              in: jest.fn(async (col, ids) => {
+                remoteRows = remoteRows.filter(r => !ids.includes(r.item_id));
+                return { error: null };
+              }),
+            })),
+          })),
+        })),
+      };
+    });
+
+    const sync1 = AuthService.sincronizarFavoritosConSupabase();
+    await firstSelectStarted;
+
+    await LocalStorageManager.guardarAjustes({ modoExperto: true, unidades: 'mph' }, uid, 200);
+    const sync2 = AuthService.sincronizarFavoritosConSupabase();
+
+    resolveFirstSelect({ data: remoteRows.map(r => ({ ...r })), error: null });
+    const [res1, res2] = await Promise.all([sync1, sync2]);
+
+    expect(res1.ok).toBe(true);
+    expect(res2.ok).toBe(true);
+    const settingsInCloud = remoteRows.filter(r => r.tipo === 'ajustes_usuario');
+    expect(settingsInCloud).toHaveLength(1);
+    const finalParsed = JSON.parse(settingsInCloud[0].item_id);
+    expect(finalParsed.unidades).toBe('mph');
+    expect(finalParsed.modoExperto).toBe(true);
+    expect(finalParsed.updatedAt).toBe(200);
+  });
+
+  test('CAS de reseñas y ajustes no sobrescribe cambios locales posteriores al snapshot', async () => {
+    const uid = 'uid-cas';
+    await LocalStorageManager.activarEspacioUsuario(uid);
+    await LocalStorageManager.guardarCalificacionCarrera('2026:7', 3, 'Anterior', 100);
+    await LocalStorageManager.guardarAjustes({ unidades: 'km/h' }, uid, 100);
+
+    const snapshot = await LocalStorageManager.obtenerEstadoSincronizacion(uid);
+    await LocalStorageManager.guardarCalificacionCarrera('2026:7', 5, 'Edición local', 200);
+    await LocalStorageManager.guardarAjustes({ unidades: 'mph' }, uid, 200);
+
+    const staleReview = await LocalStorageManager.guardarCalificacionCarrera(
+      '2026:7', 4, 'Snapshot remoto', 150, uid, snapshot.reviews.value['2026:7'].timestamp
+    );
+    const staleSettings = await LocalStorageManager.guardarAjustes(
+      { unidades: 'km/h' }, uid, 150, snapshot.settings.updatedAt
+    );
+
+    expect(staleReview).toBeNull();
+    expect(staleSettings).toBeNull();
+    expect(await LocalStorageManager.obtenerCalificacionCarrera('2026:7')).toEqual({
+      rating: 5,
+      nota: 'Edición local',
+      timestamp: 200,
+    });
+    expect((await LocalStorageManager.obtenerAjustes()).unidades).toBe('mph');
+  });
+
+  test('LocalStorageManager coordina bloqueos entre pestañas y notifica eventos storage en Web/PWA', async () => {
+    const locksSpy = jest.fn(async (_name, cb) => cb());
+    const prevNav = globalThis.navigator;
+    const prevWindow = globalThis.window;
+    const storageHandlers = [];
+    const mockWindow = {
+      addEventListener: jest.fn((evt, handler) => {
+        if (evt === 'storage') storageHandlers.push(handler);
+      }),
+    };
+
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { locks: { request: locksSpy } },
+    });
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: mockWindow,
+    });
+
+    const listener = jest.fn();
+    const unsub = LocalStorageManager.suscribirFavoritos(listener);
+    try {
+      await LocalStorageManager.guardarAjustes({ unidades: 'mph' });
+      expect(locksSpy).toHaveBeenCalledWith('f1fan_storage_preferences', expect.any(Function));
+      expect(storageHandlers.length).toBeGreaterThan(0);
+
+      listener.mockClear();
+      storageHandlers.forEach((h) => h({ key: '@f1fan_user_settings' }));
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      unsub();
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: prevNav });
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: prevWindow });
+    }
+  });
+
+  test('el fallback PWA no ejecuta la escritura si no consigue adquirir el lock', async () => {
+    jest.useFakeTimers();
+    const prevNav = globalThis.navigator;
+    const prevWindow = globalThis.window;
+    const mockWindow = {
+      addEventListener: jest.fn(),
+      localStorage: {
+        getItem: jest.fn(() => JSON.stringify({ token: 'other-tab', expiresAt: Date.now() + 60000 })),
+        setItem: jest.fn(),
+        removeItem: jest.fn(),
+      },
+    };
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: mockWindow });
+
+    try {
+      const pendingWrite = LocalStorageManager.guardarAjustes({ unidades: 'mph' });
+      const rejectedWrite = expect(pendingWrite).rejects.toThrow('No se pudo adquirir el bloqueo');
+      await jest.advanceTimersByTimeAsync(35001);
+      await rejectedWrite;
+      expect(mockWindow.localStorage.setItem).not.toHaveBeenCalled();
+      expect(await AsyncStorage.getItem('@f1fan_user_settings')).toBeNull();
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: prevNav });
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: prevWindow });
+    }
   });
 });

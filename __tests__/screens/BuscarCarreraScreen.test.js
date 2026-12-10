@@ -58,7 +58,7 @@ const fila = (nombre, { oculta = false } = {}) => (oculta
   ? screen.getByLabelText(new RegExp(`^${nombre}, `), { includeHiddenElements: true })
   : screen.getByRole('button', { name: new RegExp(`^${nombre}, `) }));
 const consultas = () => global.fetch.mock.calls.map(([url]) => url.slice(BASE_OPENF1.length));
-const botonAR = () => screen.queryByRole('button', { name: 'Ver en realidad aumentada' });
+const botonTrazado = () => screen.queryByRole('button', { name: 'Ver trazado OpenF1' });
 const cerrarDetalle = () => fireEvent.press(screen.getByTestId('detalle-carrera-cerrar'));
 const estiloHoja = () => StyleSheet.flatten(screen.getByTestId('detalle-carrera-hoja').props.style);
 const desplazamientoHoja = () => Object.assign({}, ...estiloHoja().transform).translateY;
@@ -149,10 +149,10 @@ test('un error se anuncia con rol alert y "Reintentar" recupera la lista', async
   expect(global.fetch).toHaveBeenCalledTimes(2);
 });
 
-test('seleccionar una carrera abre su detalle en una hoja y "Ver en realidad aumentada" navega con el meeting', async () => {
+test('seleccionar una carrera abre su detalle en una hoja y permite consultar su trazado OpenF1', async () => {
   const navigation = abrir();
   await screen.findByText('São Paulo Grand Prix');
-  expect(botonAR()).toBeNull();
+  expect(botonTrazado()).toBeNull();
   expect(screen.queryByTestId('detalle-carrera')).toBeNull();
 
   fireEvent.press(fila('São Paulo Grand Prix'));
@@ -168,7 +168,7 @@ test('seleccionar una carrera abre su detalle en una hoja y "Ver en realidad aum
   expect(screen.getByText('Inicio: Viernes 2026-11-06, 12:30 (hora de Chile)')).toBeTruthy();
   expect(screen.queryByText(/Aún no se disputa|fue cancelado/)).toBeNull();
 
-  fireEvent.press(screen.getByRole('button', { name: 'Ver en realidad aumentada' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Ver trazado OpenF1' }));
   expect(navigation.navigate).toHaveBeenCalledWith('RealidadAumentada', {
     meeting: expect.objectContaining({ meeting_key: 1299, meeting_name: 'São Paulo Grand Prix' }),
   });
@@ -188,15 +188,15 @@ test('la hoja es modal: oculta el listado a los lectores de pantalla y ofrece do
   cerrarDetalle();
   expect(Animated.spring).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ toValue: expect.any(Number) }));
   expect(Animated.spring.mock.calls.at(-1)[1].toValue).toBeGreaterThan(0);
-  expect(botonAR()).toBeNull();
+  expect(botonTrazado()).toBeNull();
   expect(screen.queryByTestId('detalle-carrera')).toBeNull();
   expect(fila('São Paulo Grand Prix').props.accessibilityState.selected).toBe(false);
 
   // El fondo atenuado también la cierra.
   fireEvent.press(fila('Las Vegas Grand Prix'));
-  expect(botonAR()).toBeTruthy();
+  expect(botonTrazado()).toBeTruthy();
   fireEvent.press(screen.getByTestId('detalle-carrera-fondo'));
-  expect(botonAR()).toBeNull();
+  expect(botonTrazado()).toBeNull();
   expect(fila('Las Vegas Grand Prix').props.accessibilityState.selected).toBe(false);
   expect(screen.getByRole('button', { name: 'Volver' })).toBeTruthy();
 });
@@ -206,19 +206,19 @@ test('con otra pantalla encima la hoja no consume el botón Atrás y, al recuper
   const navigation = abrir();
   await screen.findByText('São Paulo Grand Prix');
   fireEvent.press(fila('São Paulo Grand Prix'));
-  fireEvent.press(screen.getByRole('button', { name: 'Ver en realidad aumentada' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Ver trazado OpenF1' }));
 
   // La pila deja esta pantalla montada debajo: Atrás debe llegar a la pantalla de encima.
   act(() => { navigation.emitir('blur'); });
   act(() => { BackHandler.mockPressBack(); });
   expect(BackHandler.exitApp).toHaveBeenCalledTimes(1);
-  expect(botonAR()).toBeTruthy();
+  expect(botonTrazado()).toBeTruthy();
 
   // De vuelta, el detalle sigue abierto y Atrás lo cierra sin salir de la búsqueda.
   act(() => { navigation.emitir('focus'); });
   act(() => { BackHandler.mockPressBack(); });
   expect(BackHandler.exitApp).toHaveBeenCalledTimes(1);
-  expect(botonAR()).toBeNull();
+  expect(botonTrazado()).toBeNull();
   expect(screen.getByRole('button', { name: 'Volver' })).toBeTruthy();
 });
 
@@ -266,7 +266,7 @@ test('con "Reducir movimiento" no hay deslizamientos: la hoja aparece con un fun
   expect(Animated.timing.mock.calls.some(([, config]) => config.delay != null)).toBe(false);
 
   fireEvent.press(fila('São Paulo Grand Prix'));
-  expect(botonAR()).toBeTruthy();
+  expect(botonTrazado()).toBeTruthy();
   expect(Animated.spring).not.toHaveBeenCalled();
   expect(desplazamientoHoja()).toBe(0);
   expect(estiloHoja().opacity).toBe(1);
@@ -275,7 +275,7 @@ test('con "Reducir movimiento" no hay deslizamientos: la hoja aparece con un fun
   cerrarDetalle();
   expect(Animated.timing).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ toValue: 0 }));
   expect(Animated.spring).not.toHaveBeenCalled();
-  expect(botonAR()).toBeNull();
+  expect(botonTrazado()).toBeNull();
 });
 
 describe('Accesibilidad', () => {
@@ -338,7 +338,7 @@ describe('Flujo completo con AppNavigator', () => {
     });
   });
 
-  test('Más → Buscar carrera → Bahrain 2024 → realidad aumentada con el trazado real de OpenF1 → regreso', async () => {
+  test('Más → Buscar carrera → Bahrain 2024 → geometría OpenF1 → regreso', async () => {
     render(<AppNavigator />);
     await screen.findByText('GP de prueba');
     fireEvent.press(screen.getByLabelText(/^Más, tab/));
@@ -347,16 +347,17 @@ describe('Flujo completo con AppNavigator', () => {
     await screen.findByText('São Paulo Grand Prix');
     fireEvent.press(temporada(2024));
     fireEvent.press(await screen.findByRole('button', { name: /^Bahrain Grand Prix, / }));
-    fireEvent.press(screen.getByRole('button', { name: 'Ver en realidad aumentada' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Ver trazado OpenF1' }));
 
-    expect(await screen.findByText('Trazado real de OpenF1 (vuelta 2, auto #1). Animación y telemetría simuladas.')).toBeTruthy();
-    expect(screen.getByRole('header', { name: 'SIMULACIÓN AR — BAHRAIN GRAND PRIX' })).toBeTruthy();
-    fireEvent.press(screen.getByRole('button', { name: 'COLOCAR CIRCUITO' }));
-    expect(screen.getByText('TRAZADO REAL')).toBeTruthy();
+    expect(await screen.findByText('Geometría real de OpenF1, obtenida de la vuelta 2. No representa posiciones actuales.')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'TRAZADO DE BAHRAIN GRAND PRIX' })).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'VER TRAZADO' }));
+    expect(screen.getByText('SAKHIR • OPENF1')).toBeTruthy();
+    expect(screen.getByText('Geometría de pista · OpenF1')).toBeTruthy();
     expect(global.fetch.mock.calls.some(([url]) => url.endsWith(VENTANA))).toBe(true);
 
-    fireEvent.press(screen.getByRole('button', { name: 'Cerrar simulación AR' }));
-    await waitFor(() => expect(screen.queryByText('TRAZADO REAL')).toBeNull());
+    fireEvent.press(screen.getByRole('button', { name: 'Cerrar' }));
+    await waitFor(() => expect(screen.queryByText('Geometría de pista · OpenF1')).toBeNull());
     // De vuelta, el detalle sigue abierto: se cierra antes de salir de la búsqueda.
     fireEvent.press(screen.getByTestId('detalle-carrera-cerrar'));
     fireEvent.press(screen.getByRole('button', { name: 'Volver' }));
