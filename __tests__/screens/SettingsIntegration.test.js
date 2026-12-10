@@ -43,7 +43,7 @@ describe('Integración de ajustes funcionales y notas en GP', () => {
     await LocalStorageManager.guardarAjustes({ unidades: 'mph', modoExperto: true });
     render(<LiveScreen navigation={nav()} />);
 
-    fireEvent.press(screen.getByText('TELEMETRÍA'));
+    fireEvent.press(await screen.findByText('TELEMETRÍA', {}, { timeout: 5000 }));
 
     expect(await screen.findByText(/Telemetría no disponible/)).toBeTruthy();
     expect(screen.queryByText('mph')).toBeNull();
