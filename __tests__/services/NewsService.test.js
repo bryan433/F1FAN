@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  getLatestNews, normalizeNewsApiUrl, resolveNewsApiUrl, NEWS_FEED_URL, NEWS_DEFAULT_LIMIT,
+  getLatestNews, normalizeNewsApiUrl, resolveNewsApiUrl, hasSameOriginNewsRoute, NEWS_FEED_URL, NEWS_DEFAULT_LIMIT,
+  SAME_ORIGIN_NEWS_PATH,
 } from '../../src/core/services/NewsService';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -199,4 +200,38 @@ test('aborts a request that takes longer than 8 seconds', async () => {
   await jest.advanceTimersByTimeAsync(1);
   expect(signal.aborted).toBe(true);
   await expect(pending).resolves.toEqual({ disponible: false, motivo: 'sin-conexion' });
+});
+
+test('on a deployed web host it reads the same-origin route first, then falls back to the backend', async () => {
+  global.fetch
+    .mockResolvedValueOnce(textResponse('<html>app shell</html>'))
+    .mockResolvedValueOnce(textResponse(feedXml(2)));
+
+  const result = await getLatestNews({}, { apiUrl: BACKEND, platform: 'web', sameOrigin: true });
+
+  expect(global.fetch.mock.calls.map(([url]) => url)).toEqual([SAME_ORIGIN_NEWS_PATH, PROXY_URL]);
+  expect(result).toMatchObject({ disponible: true, origen: 'api' });
+});
+
+test('on a deployed web host without a backend it still loads news from the same-origin route', async () => {
+  global.fetch.mockResolvedValue(textResponse(feedXml(3)));
+
+  const result = await getLatestNews({ limit: 2 }, { apiUrl: '', platform: 'web', sameOrigin: true });
+
+  expect(global.fetch.mock.calls.map(([url]) => url)).toEqual([SAME_ORIGIN_NEWS_PATH]);
+  expect(result.items.map(news => news.title)).toEqual(['Headline 1', 'Headline 2']);
+});
+
+test('native apps ignore the same-origin route and read the feed directly', async () => {
+  global.fetch.mockResolvedValue(textResponse(feedXml(1)));
+  await getLatestNews({}, { ...NATIVE_NO_BACKEND, sameOrigin: true });
+  expect(global.fetch.mock.calls.map(([url]) => url)).toEqual([NEWS_FEED_URL]);
+});
+
+test('hasSameOriginNewsRoute is true only for deployed http(s) hosts', () => {
+  expect(hasSameOriginNewsRoute({ protocol: 'https:', hostname: 'f1fan.example.test' })).toBe(true);
+  expect(hasSameOriginNewsRoute({ protocol: 'http:', hostname: 'localhost' })).toBe(false);
+  expect(hasSameOriginNewsRoute({ protocol: 'http:', hostname: '127.0.0.1' })).toBe(false);
+  expect(hasSameOriginNewsRoute({ protocol: 'file:', hostname: '' })).toBe(false);
+  expect(hasSameOriginNewsRoute(null)).toBe(false);
 });

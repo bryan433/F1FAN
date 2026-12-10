@@ -11,8 +11,10 @@
  * Fetch order:
  *   - Native: the RSS feed directly (native fetch has no CORS limits and needs no backend);
  *     if it fails and a backend is configured, the backend proxy.
- *   - Web: the backend proxy only (the feed sends no CORS headers). Without a backend there is
- *     no request: saved copy or `motivo: 'sin-servidor'`. A backend without the news route
+ *   - Web: the feed sends no CORS headers, so only proxies are tried. First the same-origin
+ *     route `/api/news/f1` (the Vercel function in api/news/f1.js) when the page is served from
+ *     a deployed host, then the backend proxy if one is configured. Without either there is no
+ *     request: saved copy or `motivo: 'sin-servidor'`. A proxy without the news route
  *     (HTTP 404) is a load error, never invented news.
  * When every source fails: saved copy of any age, else `sin-conexion` (only network failures)
  * or `error`.
@@ -36,6 +38,8 @@ export function resolveNewsApiUrl(newsApiUrl, backendUrl) {
 export const NEWS_API_URL = resolveNewsApiUrl(process.env.EXPO_PUBLIC_NEWS_API_URL, process.env.EXPO_PUBLIC_BACKEND_URL);
 
 export const NEWS_FEED_URL = 'https://es.motorsport.com/rss/f1/news/';
+/** Same-origin news route served next to the web build (api/news/f1.js on Vercel). */
+export const SAME_ORIGIN_NEWS_PATH = '/api/news/f1?lang=es';
 export const NEWS_SOURCE_LABEL = 'Motorsport.com';
 export const NEWS_CACHE_KEY = 'news_v1_motorsport_f1_es';
 export const NEWS_FRESH_MS = 30 * 60 * 1000;
@@ -67,10 +71,19 @@ const fromCache = (cached, limit) => ({
   disponible: true, items: cached.items.slice(0, limit), origen: 'cache', guardadoEn: cached.guardadoEn,
 });
 
+/**
+ * True when the page comes from a deployed http(s) host, whose own /api/news/f1 route can answer.
+ * A local dev server (localhost) serves the app shell for unknown paths, so it is skipped there.
+ */
+export function hasSameOriginNewsRoute(location = globalThis.location) {
+  if (!location || !/^https?:$/.test(location.protocol || '')) return false;
+  return !/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname || '');
+}
+
 /** Sources to try, in order (see the fetch order above). */
-function sourceUrls(apiUrl, platform) {
+function sourceUrls(apiUrl, platform, sameOrigin) {
   const backend = apiUrl ? `${apiUrl}/api/news/f1?lang=es` : null;
-  if (platform === 'web') return backend ? [backend] : [];
+  if (platform === 'web') return [sameOrigin ? SAME_ORIGIN_NEWS_PATH : null, backend].filter(Boolean);
   return backend ? [NEWS_FEED_URL, backend] : [NEWS_FEED_URL];
 }
 
@@ -107,8 +120,9 @@ async function downloadItems(url) {
 
 /**
  * @param {{limit?: number, forceRefresh?: boolean}} [options] `limit` defaults to NEWS_DEFAULT_LIMIT.
- * @param {{apiUrl?: string, platform?: string}} [environment] Defaults to NEWS_API_URL and
- *   Platform.OS; overridable for tests (Expo inlines EXPO_PUBLIC_* when transforming).
+ * @param {{apiUrl?: string, platform?: string, sameOrigin?: boolean}} [environment] Defaults to
+ *   NEWS_API_URL, Platform.OS and, on web, whether the page host can serve /api/news/f1;
+ *   overridable for tests (Expo inlines EXPO_PUBLIC_* when transforming).
  * @returns {Promise<
  *   {disponible: true, items: import('./news/parseRssFeed').NewsItem[], origen: 'api'|'cache', guardadoEn: string}
  *   | {disponible: false, motivo: 'sin-servidor'|'sin-conexion'|'error'}
@@ -116,7 +130,7 @@ async function downloadItems(url) {
  */
 export async function getLatestNews(
   { limit = NEWS_DEFAULT_LIMIT, forceRefresh = false } = {},
-  { apiUrl = NEWS_API_URL, platform = Platform.OS } = {},
+  { apiUrl = NEWS_API_URL, platform = Platform.OS, sameOrigin = platform === 'web' && hasSameOriginNewsRoute() } = {},
 ) {
   const max = clampLimit(limit);
   let cached = null;
@@ -125,7 +139,7 @@ export async function getLatestNews(
   const age = cached ? Date.now() - Date.parse(cached.guardadoEn) : Infinity;
   if (cached && !forceRefresh && age >= 0 && age < NEWS_FRESH_MS) return fromCache(cached, max);
 
-  const urls = sourceUrls(normalizeNewsApiUrl(apiUrl), platform);
+  const urls = sourceUrls(normalizeNewsApiUrl(apiUrl), platform, sameOrigin);
   if (urls.length === 0) return cached ? fromCache(cached, max) : { disponible: false, motivo: 'sin-servidor' };
 
   const failures = [];
